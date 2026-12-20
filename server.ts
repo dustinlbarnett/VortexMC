@@ -16,7 +16,11 @@ import type {
   WsClientMessage,
   WsServerMessage,
 } from './src/types/velocity.ts';
-import { findMatchingRemotePlugin, pluginVersionsMatch } from './src/utils/pluginRuntime.ts';
+import {
+  findMatchingRemotePlugin,
+  hasExactRemoteFileMatch,
+  pluginVersionsMatch,
+} from './src/utils/pluginRuntime.ts';
 import {
   checkAllPluginUpdates,
   clearAllPendingPluginActions,
@@ -424,6 +428,7 @@ async function bootstrap() {
   }
 
   let bridgeRestartedSinceLastSnapshot = false;
+  let lastBridgeConnectedAt: number | null = null;
   let reconcilingBridgePlugins = false;
   const reconciledMismatchKeys = new Set<string>();
 
@@ -532,22 +537,34 @@ async function bootstrap() {
                 .callRpc('plugin.toggle', { fileName: matched.fileName, enabled: false })
                 .catch(() => undefined);
             }
+          } else if (plugin.pendingAction === 'disable') {
+            updatedManifestList = await setPluginPendingAction(plugin.slug, null, null).catch(
+              () => updatedManifestList
+            );
           }
           continue;
         }
 
+        const exactFileMatch = hasExactRemoteFileMatch(plugin, matched);
         const remoteFileDiffers = Boolean(
-          matched?.fileName && matched.fileName.toLowerCase() !== plugin.fileName.toLowerCase()
+          matched?.fileName && !exactFileMatch
         );
         const unexpectedVersionMismatch = Boolean(
           matched &&
+            !exactFileMatch &&
             !plugin.pendingAction &&
             matched.version &&
             !pluginVersionsMatch(plugin.installedVersion, matched.version)
         );
         const missingFromProxy = !matched;
 
+        // If the exact staged JAR is already loaded (or version matches), clear any lingering pending flag
         if (!remoteFileDiffers && !unexpectedVersionMismatch && !missingFromProxy) {
+          if (plugin.pendingAction) {
+            updatedManifestList = await setPluginPendingAction(plugin.slug, null, null).catch(
+              () => updatedManifestList
+            );
+          }
           continue;
         }
 
@@ -642,8 +659,18 @@ async function bootstrap() {
         engine.getState().players,
         engine.getProxyName() || 'Velocity Proxy'
       );
-      if (bridgeRestartedSinceLastSnapshot) {
+      const currentBridgeConnectedAt = buildCurrentBridgeStatus().connectedAt;
+      const isNewBridgeSession =
+        currentBridgeConnectedAt !== null &&
+        lastBridgeConnectedAt !== null &&
+        currentBridgeConnectedAt !== lastBridgeConnectedAt;
+      if (currentBridgeConnectedAt !== null) {
+        lastBridgeConnectedAt = currentBridgeConnectedAt;
+      }
+
+      if (bridgeRestartedSinceLastSnapshot || isNewBridgeSession) {
         bridgeRestartedSinceLastSnapshot = false;
+        reconciledMismatchKeys.clear();
         const clearedRemovals = engine.clearPendingPluginRemovals();
         if (clearedRemovals.changed) {
           broadcast({
@@ -707,6 +734,7 @@ async function bootstrap() {
   });
 
   const nodeRestartedSinceLastCheck = new Set<string>();
+  const lastNodeConnectedAt = new Map<string, number>();
   const reconcilingNodePlugins = new Set<string>();
   const reconciledNodeMismatchKeys = new Map<string, Set<string>>();
 
@@ -798,15 +826,24 @@ async function bootstrap() {
                 .callRpc(nodeId, 'plugin.toggle', { fileName: matched.fileName, enabled: false })
                 .catch(() => undefined);
             }
+          } else if (plugin.pendingAction === 'disable') {
+            updatedManifestList = await setPluginPendingAction(
+              plugin.slug,
+              null,
+              null,
+              scope
+            ).catch(() => updatedManifestList);
           }
           continue;
         }
 
+        const exactFileMatch = hasExactRemoteFileMatch(plugin, matched);
         const remoteFileDiffers = Boolean(
-          matched?.fileName && matched.fileName.toLowerCase() !== plugin.fileName.toLowerCase()
+          matched?.fileName && !exactFileMatch
         );
         const unexpectedVersionMismatch = Boolean(
           matched &&
+            !exactFileMatch &&
             !plugin.pendingAction &&
             matched.version &&
             !pluginVersionsMatch(plugin.installedVersion, matched.version)
@@ -814,6 +851,14 @@ async function bootstrap() {
         const missingFromServer = !matched;
 
         if (!remoteFileDiffers && !unexpectedVersionMismatch && !missingFromServer) {
+          if (plugin.pendingAction) {
+            updatedManifestList = await setPluginPendingAction(
+              plugin.slug,
+              null,
+              null,
+              scope
+            ).catch(() => updatedManifestList);
+          }
           continue;
         }
 
@@ -916,8 +961,17 @@ async function bootstrap() {
       }
 
       if (status.connected) {
-        if (nodeRestartedSinceLastCheck.has(nodeId)) {
+        const prevConnectedAt = lastNodeConnectedAt.get(nodeId) ?? null;
+        const isNewNodeSession =
+          status.connectedAt !== null &&
+          prevConnectedAt !== null &&
+          status.connectedAt !== prevConnectedAt;
+        if (status.connectedAt !== null) {
+          lastNodeConnectedAt.set(nodeId, status.connectedAt);
+        }
+        if (nodeRestartedSinceLastCheck.has(nodeId) || isNewNodeSession) {
           nodeRestartedSinceLastCheck.delete(nodeId);
+          reconciledNodeMismatchKeys.delete(nodeId);
           const clearedRemovals = engine.clearPendingNodePluginRemovals(nodeId);
           if (clearedRemovals.changed) {
             broadcast({

@@ -22,13 +22,21 @@ function normalizeToken(value: string): string {
 
 function stripJarVersionStem(fileName: string): string {
   const base = fileName.replace(/\.disabled$/i, '').replace(/\.jar$/i, '');
-  // Strip trailing version segments like "-5.4.145", "-1.2.3-SNAPSHOT", "-velocity-2.1.0"
-  return base.replace(/[-_](?:v?\d+\.\d+(?:\.\d+)?(?:[-_.][a-z0-9]+)*)$/i, '');
+  // Strip trailing version/build segments like "-5.4.145", "-1.2.3+build.4", "-b711", "-velocity-2.1.0"
+  return base.replace(
+    /[-_](?:v?\d+(?:\.\d+)*(?:[-_.+][a-z0-9._-]+)*|b\d+|r\d+)$/i,
+    ''
+  );
 }
 
 export function normalizePluginVersion(raw: string | null | undefined): string {
   if (!raw) return '';
-  return raw.trim().replace(/^v(?=\d)/i, '').toLowerCase();
+  return raw
+    .trim()
+    .replace(/^v(?=\d)/i, '')
+    .replace(/\+[a-z0-9._-]+$/i, '')
+    .replace(/[-_](?:velocity|paper|spigot|purpur|folia|bungee(?:cord)?|bukkit|universal|all|release)$/i, '')
+    .toLowerCase();
 }
 
 export function pluginVersionsMatch(stagedVersion: string, runningVersion: string | null | undefined): boolean {
@@ -36,8 +44,19 @@ export function pluginVersionsMatch(stagedVersion: string, runningVersion: strin
   const b = normalizePluginVersion(runningVersion);
   if (!a || !b || b === 'unknown') return false;
   if (a === b) return true;
-  const stripBuild = (v: string) => v.replace(/\+[a-z0-9._-]+$/i, '');
-  return stripBuild(a) === stripBuild(b);
+  // Also tolerate a trailing ".0" difference (e.g. "1.2" vs "1.2.0")
+  const trimZero = (v: string) => v.replace(/(\.\d+)\.0$/, '$1');
+  return trimZero(a) === trimZero(b);
+}
+
+export function hasExactRemoteFileMatch(
+  plugin: InstalledPlugin,
+  matched: BridgeRemotePlugin | null
+): boolean {
+  if (!matched?.fileName) return false;
+  const stagedJar = plugin.fileName.replace(/\.disabled$/i, '').toLowerCase();
+  const remoteJar = matched.fileName.replace(/\.disabled$/i, '').toLowerCase();
+  return Boolean(stagedJar && remoteJar && stagedJar === remoteJar);
 }
 
 export function findMatchingRemotePlugin(
@@ -173,7 +192,11 @@ export function evaluatePluginRuntimeStatus(
     };
   }
 
-  if (runningVersion && !pluginVersionsMatch(plugin.installedVersion, runningVersion)) {
+  if (
+    runningVersion &&
+    !hasExactRemoteFileMatch(plugin, matched) &&
+    !pluginVersionsMatch(plugin.installedVersion, runningVersion)
+  ) {
     return {
       state: 'pending-update',
       needsRestart: true,
