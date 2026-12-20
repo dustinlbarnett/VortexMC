@@ -26,6 +26,41 @@ curl -fsSLO https://raw.githubusercontent.com/dustinlbarnett/VortexMC/main/compo
 docker compose up -d
 ```
 
+```yaml
+# compose.yaml
+services:
+  vortexmc:
+    image: ghcr.io/dustinlbarnett/vortexmc:${VORTEXMC_TAG:-latest}
+    container_name: vortexmc
+    restart: unless-stopped
+    ports:
+      - "${VORTEXMC_PORT:-3000}:3000"
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+    volumes:
+      - vortexmc_data:/app/data
+      # Optional: bind-mount a host Velocity plugins folder (ensure UID 1000 write access)
+      # - /opt/velocity/plugins:/app/data/plugins
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+volumes:
+  vortexmc_data:
+```
+
 Open `http://localhost:3000` to run the Setup Wizard. Persistent data (`config.json`, SQLite stats/logs DB, and downloaded plugins) is stored in the `vortexmc_data` volume (`/app/data`).
 
 - **Upgrade:** `docker compose pull && docker compose up -d`
