@@ -567,7 +567,7 @@ export function BackendNodesPanel({
                 <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
                 <span>
                   Remove <span className="font-mono font-semibold">{proxyConfig.name}</span> (
-                  {proxyConfig.host}:{proxyConfig.port}) from VortexMC monitoring? Management Bridge
+                  {proxyConfig.host}:{proxyConfig.port}) from VortexMC monitoring? vortexmc-proxy
                   will be disconnected, while your Minecraft servers remain configured.
                 </span>
               </div>
@@ -850,7 +850,7 @@ export function BackendNodesPanel({
                             className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                           >
                             <Link2 className="w-3.5 h-3.5" />
-                            Node Bridge
+                            vortexmc-server
                           </button>
                           <button
                             type="button"
@@ -885,7 +885,7 @@ export function BackendNodesPanel({
               <div className="flex items-center gap-2">
                 <Server className="w-4 h-4 text-slate-400 dark:text-slate-500 shrink-0" />
                 <span>
-                  No standard Minecraft servers registered yet. Add Paper, Spigot, Purpur, or Folia servers above—or open your Velocity server to pair Management Bridge and import them automatically.
+                  No standard Minecraft servers registered yet. Add Paper, Spigot, Purpur, or Folia servers above—or open your Velocity server to pair vortexmc-proxy and import them automatically.
                 </span>
               </div>
               <button

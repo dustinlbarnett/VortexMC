@@ -164,7 +164,7 @@ export function MinecraftServerDetailPanel({
     } catch (err) {
       setFeedback({
         type: 'error',
-        text: err instanceof Error ? err.message : 'Unable to reveal node bridge token',
+        text: err instanceof Error ? err.message : 'Unable to reveal vortexmc-server token',
       });
     } finally {
       setRevealingToken(false);
@@ -185,7 +185,7 @@ export function MinecraftServerDetailPanel({
     } catch (err) {
       setFeedback({
         type: 'error',
-        text: err instanceof Error ? err.message : 'Unable to copy node bridge token',
+        text: err instanceof Error ? err.message : 'Unable to copy vortexmc-server token',
       });
     }
   };
@@ -200,12 +200,12 @@ export function MinecraftServerDetailPanel({
       setConfirmRotateToken(false);
       setFeedback({
         type: 'success',
-        text: `Rotated Node Bridge token for ${node.name}. Update config.yml on that server to reconnect.`,
+        text: `Rotated vortexmc-server token for ${node.name}. Update plugins/vortexmc-server/config.yml on that server to reconnect.`,
       });
     } catch (err) {
       setFeedback({
         type: 'error',
-        text: err instanceof Error ? err.message : 'Failed to rotate node bridge token',
+        text: err instanceof Error ? err.message : 'Failed to rotate vortexmc-server token',
       });
     } finally {
       setRotatingToken(false);
@@ -342,7 +342,7 @@ export function MinecraftServerDetailPanel({
           }`}
         >
           <Link2 className="w-3.5 h-3.5" />
-          Overview &amp; Node Bridge
+          Overview &amp; vortexmc-server
         </button>
 
         <button
@@ -393,7 +393,7 @@ export function MinecraftServerDetailPanel({
               <div className="p-3 bg-slate-50 dark:bg-[#0A0E17] border border-slate-200 dark:border-slate-800">
                 <div className="text-[11px] text-slate-500">Server Software</div>
                 <div className="mt-1 font-mono text-slate-900 dark:text-slate-100 truncate">
-                  {node.nodeBridge?.serverSoftware || 'Connect Node Bridge'}
+                  {node.nodeBridge?.serverSoftware || 'Connect vortexmc-server'}
                 </div>
               </div>
               <div className="p-3 bg-slate-50 dark:bg-[#0A0E17] border border-slate-200 dark:border-slate-800">
@@ -415,18 +415,18 @@ export function MinecraftServerDetailPanel({
             onFetchLatencyHistory={onFetchLatencyHistory}
           />
 
-          {/* Node Bridge Pairing & Token Panel */}
+          {/* vortexmc-server Pairing & Token Panel */}
           <div className="bg-white dark:bg-[#111724] border border-slate-200 dark:border-slate-800/90 p-6 space-y-5">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="space-y-1 max-w-xl">
                 <div className="flex items-center gap-2">
                   <Link2 className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
                   <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-                    Node Bridge Setup · <span className="font-mono">{node.name}</span>
+                    vortexmc-server Setup · <span className="font-mono">{node.name}</span>
                   </h2>
                 </div>
                 <p className="text-xs text-slate-600 dark:text-slate-400">
-                  Install <span className="font-mono">VortexMCNodeBridge</span> on this Paper, Spigot, Purpur, or Folia server so it connects outbound over WireGuard or LAN for live console logs, command execution, and remote config file editing.
+                  Install <span className="font-mono">vortexmc-server</span> on this Paper, Spigot, Purpur, or Folia server so it connects outbound over WireGuard or LAN for live console logs, command execution, and remote config file editing.
                 </p>
               </div>
 
@@ -444,7 +444,7 @@ export function MinecraftServerDetailPanel({
                         : 'text-amber-600 dark:text-amber-400'
                     }
                   >
-                    {nodeBridgeConnected ? 'Node Bridge Connected' : 'Awaiting Node Connection'}
+                    {nodeBridgeConnected ? 'vortexmc-server Connected' : 'Awaiting vortexmc-server Connection'}
                   </span>
                 </div>
                 {nodeBridgeConnected && node.nodeBridge?.serverSoftware && (
@@ -479,11 +479,11 @@ export function MinecraftServerDetailPanel({
               <div className="p-3.5 bg-amber-50 dark:bg-amber-950/25 border border-amber-200 dark:border-amber-800/60 flex items-start gap-2.5 text-xs text-amber-900 dark:text-amber-200">
                 <ArrowUpCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                 <span>
-                  An updated <span className="font-mono">VortexMCNodeBridge</span> release is available (
+                  An updated <span className="font-mono">vortexmc-server</span> release is available (
                   <span className="font-mono tabular-nums">
                     v{node.nodeBridge.pluginVersion ?? '?'} → v{node.nodeBridge.latestPluginVersion}
                   </span>
-                  ). Download the updated Node Bridge Kit {hasPrebuiltNodeJar ? 'or Plugin JAR ' : ''}
+                  ). Download the updated vortexmc-server Kit {hasPrebuiltNodeJar ? 'or Plugin JAR ' : ''}
                   below and restart <span className="font-mono">{node.name}</span> to update.
                 </span>
               </div>
@@ -506,7 +506,7 @@ export function MinecraftServerDetailPanel({
               <div className="p-3.5 bg-slate-50 dark:bg-[#0A0E17] border border-slate-200 dark:border-slate-800 space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] font-medium text-slate-600 dark:text-slate-400">
-                    Node Bridge WebSocket URL
+                    vortexmc-server WebSocket URL
                   </span>
                   <button
                     type="button"
@@ -596,7 +596,7 @@ export function MinecraftServerDetailPanel({
                   <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                   <span>
                     Rotating this token immediately disconnects <span className="font-mono">{node.name}</span> until you update{' '}
-                    <span className="font-mono">plugins/VortexMCNodeBridge/config.yml</span>.
+                    <span className="font-mono">plugins/vortexmc-server/config.yml</span>.
                   </span>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
@@ -625,14 +625,14 @@ export function MinecraftServerDetailPanel({
                 type="button"
                 disabled={downloadingAsset !== null}
                 onClick={() =>
-                  handleDownload('bundle', `vortexmc-node-bridge-${node.id}.zip`)
+                  handleDownload('bundle', `vortexmc-server-${node.id}.zip`)
                 }
                 className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />
                 {downloadingAsset === 'bundle'
                   ? 'Packaging...'
-                  : 'Download Node Bridge Kit (.zip)'}
+                  : 'Download vortexmc-server Kit (.zip)'}
               </button>
 
               <button
@@ -649,7 +649,7 @@ export function MinecraftServerDetailPanel({
                 <button
                   type="button"
                   disabled={downloadingAsset !== null}
-                  onClick={() => handleDownload('jar', 'vortexmc-node-bridge.jar')}
+                  onClick={() => handleDownload('jar', 'vortexmc-server.jar')}
                   className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" />
@@ -664,12 +664,12 @@ export function MinecraftServerDetailPanel({
               </p>
               <p>
                 1. Extract the downloaded kit and run <span className="font-mono">mvn clean package</span> (Java 17+) to build{' '}
-                <span className="font-mono">target/vortexmc-node-bridge.jar</span> (or copy the prebuilt JAR if included).
+                <span className="font-mono">target/vortexmc-server.jar</span> (or copy the prebuilt JAR if included).
               </p>
               <p>
                 2. Place the JAR in <span className="font-mono">plugins/</span> and copy the pre-filled{' '}
                 <span className="font-mono">config.yml</span> to{' '}
-                <span className="font-mono">plugins/VortexMCNodeBridge/config.yml</span>. Ensure the URL uses your VortexMC WireGuard or LAN address.
+                <span className="font-mono">plugins/vortexmc-server/config.yml</span>. Ensure the URL uses your VortexMC WireGuard or LAN address.
               </p>
               <p>
                 3. Restart {node.name}. Live console logs, remote command execution, and config file editing (<span className="font-mono">server.properties</span>,{' '}

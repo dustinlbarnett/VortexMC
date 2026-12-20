@@ -344,12 +344,12 @@ export function ServerConfigPanel({
           </div>
           <div className="max-w-lg mx-auto space-y-1.5">
             <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-              Node Bridge Required to Edit {node.name} Files
+              vortexmc-server Required to Edit {node.name} Files
             </h2>
             <p className="text-xs text-slate-600 dark:text-slate-400">
               <span className="font-mono">server.properties</span> and Paper/Spigot/Bukkit YAML files live on the{' '}
               <span className="font-mono">{node.host}:{node.port}</span> host. Install and pair{' '}
-              <span className="font-mono">VortexMCNodeBridge</span> on this server so VortexMC can read, back up, validate, and save config files safely.
+              <span className="font-mono">vortexmc-server</span> on this server so VortexMC can read, back up, validate, and save config files safely.
             </p>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-2.5">
@@ -369,7 +369,7 @@ export function ServerConfigPanel({
               className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium bg-emerald-600 hover:bg-emerald-500 text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Link2 className="w-3.5 h-3.5" />
-              Setup Node Bridge for {node.name}
+              Setup vortexmc-server for {node.name}
             </button>
           </div>
         </div>

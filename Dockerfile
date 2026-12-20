@@ -53,8 +53,8 @@ COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/server.js ./server.js
 COPY --from=builder /app/bridge-plugin ./bridge-plugin
 COPY --from=builder /app/node-bridge-plugin ./node-bridge-plugin
-COPY --from=bridge-builder /bridge/target/vortexmc-bridge.jar ./public-assets/vortexmc-bridge.jar
-COPY --from=node-bridge-builder /node-bridge/target/vortexmc-node-bridge.jar ./public-assets/vortexmc-node-bridge.jar
+COPY --from=bridge-builder /bridge/target/vortexmc-proxy.jar ./public-assets/vortexmc-proxy.jar
+COPY --from=node-bridge-builder /node-bridge/target/vortexmc-server.jar ./public-assets/vortexmc-server.jar
 
 # Pre-create persistent plugin storage owned by non-root user 'node' (UID 1000)
 # so Docker named volumes inherit writable ownership on first mount.

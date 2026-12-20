@@ -8,7 +8,7 @@ Self-hosted control plane for managing **Velocity** proxies and **Paper/Spigot/P
 
 ## Features
 
-- **Servers & Companion Bridges** — Connect Velocity via `VortexMCBridge` (`/bridge`) and backend Minecraft nodes via `VortexMCNodeBridge` (`/node-bridge`) over outbound WebSockets with per-instance tokens.
+- **Servers & Companion Plugins** — Connect Velocity via `vortexmc-proxy` (`/bridge`) and Minecraft servers via `vortexmc-server` (`/node-bridge`) over outbound WebSockets with per-instance tokens.
 - **Overview & Telemetry** — Live status, player counts, JVM heap usage, update checks (PaperMC Fill v3 / Hangar v1), and historical latency charts stored in SQLite.
 - **Players** — Live roster with one-click kick and transfer between registered backend servers.
 - **Plugins** — Browse, install, update, toggle, and uninstall PaperMC Hangar plugins for both Velocity and backend servers.
@@ -19,7 +19,7 @@ Self-hosted control plane for managing **Velocity** proxies and **Paper/Spigot/P
 
 ## Quick Start (Docker Compose)
 
-Requires Docker with the Compose plugin. Pulls the multi-arch (`amd64`/`arm64`) image from GHCR, including the prebuilt `VortexMCBridge` plugin:
+Requires Docker with the Compose plugin. Pulls the multi-arch (`amd64`/`arm64`) image from GHCR, including the prebuilt `vortexmc-proxy` and `vortexmc-server` plugins:
 
 ```bash
 curl -fsSLO https://raw.githubusercontent.com/dustinlbarnett/VortexMC/main/compose.yaml
@@ -69,8 +69,8 @@ Open `http://localhost:3000` to run the Setup Wizard. Persistent data (`config.j
 
 ## Pairing Servers
 
-1. **Velocity (`VortexMCBridge`):** In the dashboard (**Overview** or **Servers → Velocity**), download `vortexmc-bridge.jar` and `config.properties`. Drop the JAR into `plugins/` and the config into `plugins/vortexmc-bridge/config.properties`, then restart Velocity.
-2. **Backend nodes (`VortexMCNodeBridge`):** From **Servers → [Node]**, download/build `vortexmc-node-bridge.jar` and its `config.yml`. Drop the JAR into `plugins/` and config into `plugins/VortexMCNodeBridge/config.yml`, then restart the server.
+1. **Velocity (`vortexmc-proxy`):** In the dashboard (**Overview** or **Servers → Velocity**), download `vortexmc-proxy.jar` and `config.properties`. Drop the JAR into `plugins/` and the config into `plugins/vortexmc-proxy/config.properties`, then restart Velocity.
+2. **Minecraft servers (`vortexmc-server`):** From **Servers → [Server]**, download/build `vortexmc-server.jar` and its `config.yml`. Drop the JAR into `plugins/` and config into `plugins/vortexmc-server/config.yml`, then restart the server.
 
 ## Local Development
 

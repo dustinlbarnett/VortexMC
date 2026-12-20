@@ -202,7 +202,7 @@ export function HangarPluginsPanel({
 }: HangarPluginsPanelProps) {
   const isPaper = platform === 'PAPER';
   const resolvedTargetNoun = targetNoun || (isPaper ? proxyName : 'Velocity');
-  const resolvedBridgeLabel = bridgeLabel || (isPaper ? 'Node Bridge' : 'Management Bridge');
+  const resolvedBridgeLabel = bridgeLabel || (isPaper ? 'vortexmc-server' : 'vortexmc-proxy');
   const resolvedStorageLabel = storagePathLabel || '/data/plugins';
   const resolvedShutdownRpcLabel = shutdownActionLabel || (isPaper ? 'server.shutdown' : 'proxy.shutdown');
   const platformDisplay = isPaper ? 'Paper / Spigot / Purpur / Folia' : 'Velocity';

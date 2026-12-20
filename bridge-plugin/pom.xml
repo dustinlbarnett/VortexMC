@@ -5,11 +5,11 @@
     <modelVersion>4.0.0</modelVersion>
 
     <groupId>dev.vortexmc</groupId>
-    <artifactId>vortexmc-bridge</artifactId>
-    <version>1.1.0</version>
+    <artifactId>vortexmc-proxy</artifactId>
+    <version>1.2.0</version>
     <packaging>jar</packaging>
-    <name>VortexMCBridge</name>
-    <description>Authenticated management bridge plugin for VortexMC</description>
+    <name>vortexmc-proxy</name>
+    <description>Authenticated proxy companion plugin for VortexMC</description>
 
     <properties>
         <maven.compiler.source>17</maven.compiler.source>
@@ -34,7 +34,7 @@
     </dependencies>
 
     <build>
-        <finalName>vortexmc-bridge</finalName>
+        <finalName>vortexmc-proxy</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>

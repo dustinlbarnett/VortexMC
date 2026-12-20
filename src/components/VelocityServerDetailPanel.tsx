@@ -278,7 +278,7 @@ export function VelocityServerDetailPanel({
       setConfirmRotateToken(false);
       setFeedback({
         type: 'success',
-        text: 'Rotated bridge authentication token. Update plugins/vortexmc-bridge/config.properties on Velocity to reconnect.',
+        text: 'Rotated vortexmc-proxy authentication token. Update plugins/vortexmc-proxy/config.properties on Velocity to reconnect.',
       });
     } catch (err) {
       setFeedback({
@@ -316,7 +316,7 @@ export function VelocityServerDetailPanel({
       await onReloadProxy();
       setFeedback({
         type: 'success',
-        text: 'Reloaded Velocity configuration via Management Bridge.',
+        text: 'Reloaded Velocity configuration via vortexmc-proxy.',
       });
     } catch (err) {
       setFeedback({
@@ -477,7 +477,7 @@ export function VelocityServerDetailPanel({
             <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
             <span>
               Remove <span className="font-mono font-semibold">{config.name}</span> ({config.host}:
-              {config.port}) from VortexMC monitoring? Management Bridge will be disconnected, while
+              {config.port}) from VortexMC monitoring? vortexmc-proxy will be disconnected, while
               your Minecraft servers remain configured.
             </span>
           </div>
@@ -514,7 +514,7 @@ export function VelocityServerDetailPanel({
           }`}
         >
           <Sliders className="w-3.5 h-3.5" />
-          Proxy &amp; Management Bridge
+          Proxy &amp; vortexmc-proxy
         </button>
 
         <button
@@ -657,18 +657,18 @@ export function VelocityServerDetailPanel({
             </div>
           </form>
 
-          {/* Velocity Management Bridge */}
+          {/* vortexmc-proxy */}
           <div className="bg-white dark:bg-[#111724] border border-slate-200 dark:border-slate-800/90 p-6 space-y-5">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="space-y-1 max-w-xl">
                 <div className="flex items-center gap-2">
                   <Link2 className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
                   <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-                    Velocity Management Bridge
+                    vortexmc-proxy Plugin
                   </h2>
                 </div>
                 <p className="text-xs text-slate-600 dark:text-slate-400">
-                  Install the lightweight <span className="font-mono">VortexMCBridge</span> companion plugin on your Velocity 3.3+ server for authenticated console execution, player kick/transfer, live backend sync, automatic plugin JAR deployment, and config reloads.
+                  Install the lightweight <span className="font-mono">vortexmc-proxy</span> companion plugin on your Velocity 3.3+ server for authenticated console execution, player kick/transfer, live backend sync, automatic plugin JAR deployment, and config reloads.
                 </p>
               </div>
 
@@ -686,7 +686,7 @@ export function VelocityServerDetailPanel({
                         : 'text-amber-600 dark:text-amber-400'
                     }
                   >
-                    {bridge.connected ? 'Bridge Connected' : 'Awaiting Bridge Connection'}
+                    {bridge.connected ? 'vortexmc-proxy Connected' : 'Awaiting vortexmc-proxy Connection'}
                   </span>
                 </div>
                 {bridge.connected ? (
@@ -813,7 +813,7 @@ export function VelocityServerDetailPanel({
                   <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                   <span>
                     Rotating the bridge token immediately disconnects the active Velocity companion plugin until you update{' '}
-                    <span className="font-mono">plugins/vortexmc-bridge/config.properties</span>.
+                    <span className="font-mono">plugins/vortexmc-proxy/config.properties</span>.
                   </span>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
@@ -841,11 +841,11 @@ export function VelocityServerDetailPanel({
               <div className="p-3.5 bg-amber-50 dark:bg-amber-950/25 border border-amber-200 dark:border-amber-800/60 flex items-start gap-2.5 text-xs text-amber-900 dark:text-amber-200">
                 <ArrowUpCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                 <span>
-                  A newer <span className="font-mono">VortexMCBridge</span> release is bundled (
+                  A newer <span className="font-mono">vortexmc-proxy</span> release is bundled (
                   <span className="font-mono tabular-nums">
                     v{bridge.pluginVersion ?? 'unknown'} → v{bridge.latestPluginVersion}
                   </span>
-                  ). Download the updated {bridge.hasPrebuiltJar ? 'plugin JAR or Bridge Kit' : 'Bridge Kit'} below and restart Velocity to apply it.
+                  ). Download the updated {bridge.hasPrebuiltJar ? 'plugin JAR or kit' : 'kit'} below and restart Velocity to apply it.
                 </span>
               </div>
             )}
@@ -861,7 +861,7 @@ export function VelocityServerDetailPanel({
                     <button
                       type="button"
                       disabled={downloadingAsset !== null}
-                      onClick={() => handleDownloadAsset('jar', 'vortexmc-bridge.jar')}
+                      onClick={() => handleDownloadAsset('jar', 'vortexmc-proxy.jar')}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                     >
                       <Download className="w-3.5 h-3.5" />
@@ -872,7 +872,7 @@ export function VelocityServerDetailPanel({
                   <button
                     type="button"
                     disabled={downloadingAsset !== null}
-                    onClick={() => handleDownloadAsset('bundle', 'vortexmc-bridge-kit.zip')}
+                    onClick={() => handleDownloadAsset('bundle', 'vortexmc-proxy-kit.zip')}
                     className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                       bridge.hasPrebuiltJar
                         ? 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200'
@@ -880,7 +880,7 @@ export function VelocityServerDetailPanel({
                     } disabled:opacity-60`}
                   >
                     <Download className="w-3.5 h-3.5" />
-                    {downloadingAsset === 'bundle' ? 'Packing ZIP...' : 'Download Bridge Kit (.zip)'}
+                    {downloadingAsset === 'bundle' ? 'Packing ZIP...' : 'Download vortexmc-proxy Kit (.zip)'}
                   </button>
 
                   <button

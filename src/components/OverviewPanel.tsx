@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -13,8 +13,7 @@ import {
   RefreshCw,
   Server,
 } from 'lucide-react';
-import type { LatencyHistoryQueryResponse, VelocityDashboardState } from '../types/velocity';
-import { LatencyChart } from './LatencyChart';
+import type { VelocityDashboardState } from '../types/velocity';
 import { TruncatedText } from './TruncatedText';
 
 interface OverviewPanelProps {
@@ -28,17 +27,7 @@ interface OverviewPanelProps {
   onOpenAddMinecraftServer: () => void;
   onRevealBridgeToken: () => Promise<{ token: string; bridgeUrl: string }>;
   onDownloadBridgeAsset: (kind: 'jar' | 'bundle' | 'config', filename: string) => Promise<void>;
-  onFetchLatencyHistory: (serverId: string, rangeMinutes: number) => Promise<LatencyHistoryQueryResponse>;
 }
-
-const ONE_MINUTE_MS = 60_000;
-const RANGE_OPTIONS: Array<{ minutes: number; label: string; titleLabel: string }> = [
-  { minutes: 1, label: '1m', titleLabel: 'Last 1 Minute' },
-  { minutes: 15, label: '15m', titleLabel: 'Last 15 Minutes' },
-  { minutes: 60, label: '1h', titleLabel: 'Last 1 Hour' },
-  { minutes: 1440, label: '24h', titleLabel: 'Last 24 Hours' },
-  { minutes: 10080, label: '7d', titleLabel: 'Last 7 Days' },
-];
 
 export function formatUptime(seconds: number): string {
   if (seconds <= 0) return '0s';
@@ -62,22 +51,18 @@ export function OverviewPanel({
   onOpenAddMinecraftServer,
   onRevealBridgeToken,
   onDownloadBridgeAsset,
-  onFetchLatencyHistory,
 }: OverviewPanelProps) {
   const {
     proxyConfigured,
     config,
     status,
     uptimeSeconds,
-    lastProbeAt,
     metrics,
-    latencyHistory,
     backends,
     players,
     events,
     lastProbeError,
     bridge,
-    telemetryStorage,
   } = state;
 
   const [probingProxy, setProbingProxy] = useState(false);
@@ -85,60 +70,6 @@ export function OverviewPanel({
   const [copiedItem, setCopiedItem] = useState<'url' | 'token' | null>(null);
   const [copyError, setCopyError] = useState<string | null>(null);
   const [downloadingKind, setDownloadingKind] = useState<'jar' | 'bundle' | 'config' | null>(null);
-  const [nowMs, setNowMs] = useState(() => Date.now());
-  const [selectedLatencyServer, setSelectedLatencyServer] = useState<string>('all');
-  const [selectedRangeMinutes, setSelectedRangeMinutes] = useState<number>(1);
-  const [queriedLatency, setQueriedLatency] = useState<LatencyHistoryQueryResponse | null>(null);
-
-  useEffect(() => {
-    const id = window.setInterval(() => {
-      setNowMs(Date.now());
-    }, 10_000);
-    return () => window.clearInterval(id);
-  }, []);
-
-  // Reset server filter cleanly if a previously selected server is removed/unconfigured
-  useEffect(() => {
-    if (
-      (selectedLatencyServer === '__proxy__' && !proxyConfigured) ||
-      (selectedLatencyServer !== 'all' &&
-        selectedLatencyServer !== '__proxy__' &&
-        !backends.some((b) => b.id === selectedLatencyServer))
-    ) {
-      setSelectedLatencyServer('all');
-    }
-  }, [backends, proxyConfigured, selectedLatencyServer]);
-
-  const sqliteEnabled = telemetryStorage?.sqliteEnabled ?? true;
-
-  // Query SQLite latency history whenever SQLite is active (or user selects a specific backend/window)
-  useEffect(() => {
-    const shouldUseLiveBufferOnly =
-      selectedLatencyServer === '__proxy__' && selectedRangeMinutes === 1;
-    if (shouldUseLiveBufferOnly || !sqliteEnabled) {
-      return;
-    }
-
-    let cancelled = false;
-    onFetchLatencyHistory(selectedLatencyServer, selectedRangeMinutes)
-      .then((res) => {
-        if (!cancelled) {
-          setQueriedLatency(res);
-        }
-      })
-      .catch(() => undefined);
-
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    sqliteEnabled,
-    selectedLatencyServer,
-    selectedRangeMinutes,
-    lastProbeAt,
-    backends.length,
-    onFetchLatencyHistory,
-  ]);
 
   const handleCopyUrl = async () => {
     setCopyError(null);
@@ -176,7 +107,6 @@ export function OverviewPanel({
     setProbingProxy(true);
     try {
       await onProbeProxy();
-      setNowMs(Date.now());
     } finally {
       setProbingProxy(false);
     }
@@ -186,7 +116,6 @@ export function OverviewPanel({
     setPingingNodeId(id);
     try {
       await onPingNode(id);
-      setNowMs(Date.now());
     } finally {
       setPingingNodeId(null);
     }
@@ -259,13 +188,6 @@ export function OverviewPanel({
   const connectedNodeBridges = backends.filter((b) => b.nodeBridge?.connected).length;
   const connectedBridgesCount = (proxyConfigured && bridge.connected ? 1 : 0) + connectedNodeBridges;
 
-  // Last 1 minute latency calculation (60-second rolling window)
-  const lastMinuteSamples = useMemo(() => {
-    const referenceNow = Math.max(nowMs, lastProbeAt ?? 0);
-    const cutoff = referenceNow - ONE_MINUTE_MS;
-    return latencyHistory.filter((pt) => pt.timestamp >= cutoff);
-  }, [latencyHistory, nowMs, lastProbeAt]);
-
   const proxyStatusRow = {
     online: { label: 'Online', className: 'text-emerald-600 dark:text-emerald-400' },
     pending: { label: 'Checking', className: 'text-amber-600 dark:text-amber-400' },
@@ -281,10 +203,10 @@ export function OverviewPanel({
             <div className="space-y-1 max-w-2xl">
               <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
                 <Link2 className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-                <span>Pair Your Velocity Server via Management Bridge</span>
+                <span>Pair Your Velocity Server with vortexmc-proxy</span>
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-400">
-                Install <span className="font-mono">VortexMCBridge</span> in your Velocity <span className="font-mono">plugins/</span> directory and place <span className="font-mono">config.properties</span> inside <span className="font-mono">plugins/vortexmc-bridge/</span> to enable full server control (live console, player kick/transfer, plugin deployment, and config reload).
+                Install <span className="font-mono">vortexmc-proxy</span> in your Velocity <span className="font-mono">plugins/</span> directory and place <span className="font-mono">config.properties</span> inside <span className="font-mono">plugins/vortexmc-proxy/</span> to enable full server control (live console, player kick/transfer, plugin deployment, and config reload).
               </p>
             </div>
 
@@ -293,7 +215,7 @@ export function OverviewPanel({
               onClick={() => onOpenVelocityDetail('bridge')}
               className="text-xs font-medium text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 whitespace-nowrap shrink-0 cursor-pointer"
             >
-              Configure Velocity Bridge →
+              Configure vortexmc-proxy →
             </button>
           </div>
 
@@ -306,7 +228,7 @@ export function OverviewPanel({
               <button
                 type="button"
                 disabled={downloadingKind !== null}
-                onClick={() => handleDownload('jar', 'vortexmc-bridge.jar')}
+                onClick={() => handleDownload('jar', 'vortexmc-proxy.jar')}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white transition-colors cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />
@@ -316,7 +238,7 @@ export function OverviewPanel({
             <button
               type="button"
               disabled={downloadingKind !== null}
-              onClick={() => handleDownload('bundle', 'vortexmc-bridge-kit.zip')}
+              onClick={() => handleDownload('bundle', 'vortexmc-proxy-kit.zip')}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
                 bridge.hasPrebuiltJar
                   ? 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200'
@@ -324,7 +246,7 @@ export function OverviewPanel({
               } disabled:opacity-60`}
             >
               <Download className="w-3.5 h-3.5" />
-              {downloadingKind === 'bundle' ? 'Packing ZIP...' : 'Download Bridge Kit (.zip)'}
+              {downloadingKind === 'bundle' ? 'Packing ZIP...' : 'Download vortexmc-proxy Kit (.zip)'}
             </button>
             <button
               type="button"
@@ -746,127 +668,8 @@ export function OverviewPanel({
         )}
       </section>
 
-      {/* Latency History + Live Event Stream */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        <div className="lg:col-span-7">
-          {(() => {
-            const activeRangeOpt =
-              RANGE_OPTIONS.find((r) => r.minutes === selectedRangeMinutes) ?? RANGE_OPTIONS[0];
-            const usingQueriedSeries =
-              sqliteEnabled &&
-              !(selectedLatencyServer === '__proxy__' && selectedRangeMinutes === 1) &&
-              queriedLatency !== null &&
-              queriedLatency.serverId === selectedLatencyServer &&
-              queriedLatency.rangeMinutes === selectedRangeMinutes;
-
-            const chartData = usingQueriedSeries ? queriedLatency.points : lastMinuteSamples;
-            const selectedServerLabel =
-              selectedLatencyServer === 'all'
-                ? 'All Servers'
-                : selectedLatencyServer === '__proxy__'
-                ? config.name
-                : backends.find((b) => b.id === selectedLatencyServer)?.name ?? selectedLatencyServer;
-
-            const chartSubtitle = usingQueriedSeries
-              ? `${selectedServerLabel} · SQLite history (${queriedLatency.summary.sampleCount} ${
-                  queriedLatency.summary.sampleCount === 1 ? 'sample' : 'samples'
-                }${
-                  queriedLatency.summary.sampleCount > 0
-                    ? ` · Min ${queriedLatency.summary.minMs.toFixed(1)}ms · Max ${queriedLatency.summary.maxMs.toFixed(1)}ms`
-                    : ''
-                })`
-              : !sqliteEnabled && selectedRangeMinutes > 1
-              ? 'SQLite storage is paused — showing in-memory 1m buffer only'
-              : `Rolling 60-second RTT window · ${lastMinuteSamples.length} ${
-                  lastMinuteSamples.length === 1 ? 'sample' : 'samples'
-                }${
-                  lastProbeAt
-                    ? ` · Last check ${new Date(lastProbeAt).toLocaleTimeString([], {
-                        hour12: false,
-                        hour: '2-digit',
-                        minute: '2-digit',
-                        second: '2-digit',
-                      })}`
-                    : ''
-                }`;
-
-            return (
-              <LatencyChart
-                data={chartData}
-                rangeMinutes={selectedRangeMinutes}
-                isOffline={status === 'paused' && chartData.length === 0}
-                title={`Latency (${activeRangeOpt.titleLabel})`}
-                subtitle={chartSubtitle}
-                emptyLabel={
-                  !sqliteEnabled && selectedLatencyServer !== '__proxy__' && selectedLatencyServer !== 'all'
-                    ? 'Enable SQLite storage under Settings to view per-server latency history'
-                    : 'No latency samples recorded in the selected window'
-                }
-                headerControls={
-                  <div className="flex flex-wrap items-center gap-2">
-                    <select
-                      aria-label="Select server for latency chart"
-                      value={selectedLatencyServer}
-                      onChange={(e) => setSelectedLatencyServer(e.target.value)}
-                      className="px-2.5 py-1.5 text-xs bg-slate-100 dark:bg-[#0A0E17] border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 focus:outline-none focus:border-emerald-500 cursor-pointer"
-                    >
-                      <option value="all">All Servers</option>
-                      {proxyConfigured && (
-                        <option value="__proxy__">Velocity: {config.name}</option>
-                      )}
-                      {backends.map((b) => (
-                        <option key={b.id} value={b.id}>
-                          Server: {b.name}
-                        </option>
-                      ))}
-                    </select>
-
-                    <div className="flex items-center gap-0.5 bg-slate-100 dark:bg-[#0A0E17] border border-slate-200 dark:border-slate-800 p-1 text-xs">
-                      {RANGE_OPTIONS.map((opt) => {
-                        const disabledOpt = !sqliteEnabled && opt.minutes > 1;
-                        const activeOpt = selectedRangeMinutes === opt.minutes;
-                        return (
-                          <button
-                            key={opt.minutes}
-                            type="button"
-                            disabled={disabledOpt}
-                            title={
-                              disabledOpt
-                                ? 'Enable SQLite storage under Settings for longer timeframes'
-                                : opt.titleLabel
-                            }
-                            onClick={() => setSelectedRangeMinutes(opt.minutes)}
-                            className={`px-2 py-1 font-mono font-medium transition-colors whitespace-nowrap shrink-0 ${
-                              disabledOpt
-                                ? 'opacity-40 text-slate-400 cursor-not-allowed'
-                                : activeOpt
-                                ? 'bg-white dark:bg-slate-800 text-emerald-700 dark:text-emerald-300 shadow-xs cursor-pointer'
-                                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 cursor-pointer'
-                            }`}
-                          >
-                            {opt.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {!sqliteEnabled && (
-                      <button
-                        type="button"
-                        onClick={() => onNavigate('settings')}
-                        className="px-2.5 py-1.5 text-xs font-medium bg-slate-100 dark:bg-[#0A0E17] border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:border-emerald-500/60 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors whitespace-nowrap cursor-pointer"
-                      >
-                        Storage Settings
-                      </button>
-                    )}
-                  </div>
-                }
-              />
-            );
-          })()}
-        </div>
-
-        <div className="lg:col-span-5 bg-white dark:bg-[#111724] border border-slate-200 dark:border-slate-800/90 overflow-hidden flex flex-col">
+      {/* Live Event Stream */}
+      <div className="bg-white dark:bg-[#111724] border border-slate-200 dark:border-slate-800/90 overflow-hidden flex flex-col">
           <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800/80 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Activity className="w-4 h-4 text-slate-500 dark:text-slate-400" />
@@ -919,8 +722,8 @@ export function OverviewPanel({
               {bridge.connected
                 ? `${players.length} tracked ${players.length === 1 ? 'player' : 'players'} via Velocity`
                 : connectedNodeBridges > 0
-                ? `${players.length} tracked ${players.length === 1 ? 'player' : 'players'} via Node Bridge`
-                : 'Pair a Bridge for live player tracking'}
+                ? `${players.length} tracked ${players.length === 1 ? 'player' : 'players'} via vortexmc-server`
+                : 'Pair vortexmc-proxy or vortexmc-server for live player tracking'}
             </span>
             <button
               type="button"
@@ -931,7 +734,6 @@ export function OverviewPanel({
             </button>
           </div>
         </div>
-      </div>
     </div>
   );
 }

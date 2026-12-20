@@ -166,7 +166,7 @@ export function AddVelocityWizardModal({
               </h2>
             </div>
             <p className="text-xs text-slate-600 dark:text-slate-400">
-              Configure endpoint details and health monitoring for a Velocity server. After adding it, pair <span className="font-mono">VortexMCBridge</span> for live console, player, plugin, and config control.
+              Configure endpoint details and health monitoring for a Velocity server. After adding it, pair <span className="font-mono">vortexmc-proxy</span> for live console, player, plugin, and config control.
             </p>
           </div>
           <button

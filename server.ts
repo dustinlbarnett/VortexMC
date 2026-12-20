@@ -95,13 +95,13 @@ const PORT = Number(process.env.PORT) || 3000;
 const PREBUILT_BRIDGE_JAR_PATH = path.resolve(
   process.cwd(),
   'public-assets',
-  'vortexmc-bridge.jar'
+  'vortexmc-proxy.jar'
 );
 const BRIDGE_PLUGIN_SRC_DIR = path.resolve(process.cwd(), 'bridge-plugin');
 const PREBUILT_NODE_BRIDGE_JAR_PATH = path.resolve(
   process.cwd(),
   'public-assets',
-  'vortexmc-node-bridge.jar'
+  'vortexmc-server.jar'
 );
 const NODE_BRIDGE_PLUGIN_SRC_DIR = path.resolve(process.cwd(), 'node-bridge-plugin');
 
@@ -146,7 +146,7 @@ async function bootstrap() {
   const hasPrebuiltNodeJar = fsSync.existsSync(PREBUILT_NODE_BRIDGE_JAR_PATH);
   const appVersion = readAppVersionFromPackageJson(
     path.resolve(process.cwd(), 'package.json'),
-    '1.1.0'
+    '1.2.0'
   );
   const latestBridgePluginVersion = appVersion;
   const latestNodeBridgeVersion = appVersion;
@@ -556,14 +556,14 @@ async function bootstrap() {
         proxyLabel,
         bridgeStatus.connected,
         bridgeStatus.connected
-          ? `Velocity bridge v${bridgeStatus.pluginVersion || 'unknown'} connected`
-          : 'Velocity Management Bridge disconnected'
+          ? `vortexmc-proxy v${bridgeStatus.pluginVersion || 'unknown'} connected`
+          : 'vortexmc-proxy disconnected'
       );
       if (bridgeStatus.connected && bridgeStatus.updateAvailable && bridgeStatus.latestPluginVersion) {
         emailAlertService.notifyUpdateAvailable({
           dedupeKey: 'bridge:velocity',
           targetId: '__proxy__',
-          itemName: 'VortexMCBridge',
+          itemName: 'vortexmc-proxy',
           currentVersion: bridgeStatus.pluginVersion || 'Unknown',
           latestVersion: bridgeStatus.latestPluginVersion,
           scopeLabel: proxyLabel,
@@ -837,14 +837,14 @@ async function bootstrap() {
         backend?.name || nodeId,
         status.connected,
         status.connected
-          ? `Node bridge v${status.pluginVersion || 'unknown'} connected`
-          : 'Backend Node Bridge disconnected'
+          ? `vortexmc-server v${status.pluginVersion || 'unknown'} connected`
+          : 'vortexmc-server disconnected'
       );
       if (status.connected && status.updateAvailable && status.latestPluginVersion) {
         emailAlertService.notifyUpdateAvailable({
           dedupeKey: `bridge:node:${nodeId}`,
           targetId: nodeId,
-          itemName: 'VortexMCNodeBridge',
+          itemName: 'vortexmc-server',
           currentVersion: status.pluginVersion || 'Unknown',
           latestVersion: status.latestPluginVersion,
           scopeLabel: backend?.name || nodeId,
@@ -2179,7 +2179,7 @@ async function bootstrap() {
     }
   });
 
-  // Velocity Management Bridge endpoints
+  // vortexmc-proxy companion plugin endpoints
   app.get('/api/bridge/status', requireAuth, (req, res) => {
     const status = buildCurrentBridgeStatus(req);
     engine.setBridgeStatus(status);
@@ -2207,7 +2207,7 @@ async function bootstrap() {
     bridgeManager.disconnectActive('Bridge token rotated by administrator');
     const status = buildCurrentBridgeStatus(req);
     const { messages } = engine.setBridgeStatus(status);
-    const evt = engine.addEvent('proxy', 'warning', 'Rotated Velocity Management Bridge secret token');
+    const evt = engine.addEvent('proxy', 'warning', 'Rotated vortexmc-proxy secret token');
     broadcastAll(messages);
     broadcast({ type: 'event:new', payload: evt });
     const latestLog = engine.getLatestLog();
@@ -2228,15 +2228,15 @@ async function bootstrap() {
       });
       return;
     }
-    res.download(PREBUILT_BRIDGE_JAR_PATH, 'vortexmc-bridge.jar');
+    res.download(PREBUILT_BRIDGE_JAR_PATH, 'vortexmc-proxy.jar');
   });
 
   app.get('/api/bridge/plugin/config', requireAuth, (req, res) => {
     const token = persistedConfig?.bridge?.token || '';
     const bridgeUrl = resolveBridgeUrl(req);
     const content = [
-      '# VortexMCBridge configuration',
-      '# Place inside: plugins/vortexmc-bridge/config.properties',
+      '# vortexmc-proxy configuration',
+      '# Place inside: plugins/vortexmc-proxy/config.properties',
       `bridge-url=${bridgeUrl}`,
       `bridge-token=${token}`,
       '',
@@ -2266,8 +2266,8 @@ async function bootstrap() {
       ]);
 
       const configProps = [
-        '# VortexMCBridge configuration',
-        '# Copy to plugins/vortexmc-bridge/config.properties on your Velocity host',
+        '# vortexmc-proxy configuration',
+        '# Copy to plugins/vortexmc-proxy/config.properties on your Velocity host',
         `bridge-url=${bridgeUrl}`,
         `bridge-token=${token}`,
         '',
@@ -2275,48 +2275,48 @@ async function bootstrap() {
 
       const entries: Array<{ name: string; content: string | Buffer }> = [
         ...(pomXml
-          ? [{ name: 'vortexmc-bridge/pom.xml', content: stampPomVersion(pomXml, appVersion) }]
+          ? [{ name: 'vortexmc-proxy/pom.xml', content: stampPomVersion(pomXml, appVersion) }]
           : []),
-        ...(readmeMd ? [{ name: 'vortexmc-bridge/README.md', content: readmeMd }] : []),
+        ...(readmeMd ? [{ name: 'vortexmc-proxy/README.md', content: readmeMd }] : []),
         ...(javaSource
           ? [
               {
-                name: 'vortexmc-bridge/src/main/java/dev/vortexmc/bridge/VortexMCBridgePlugin.java',
+                name: 'vortexmc-proxy/src/main/java/dev/vortexmc/bridge/VortexMCBridgePlugin.java',
                 content: stampVelocityPluginJavaVersion(javaSource, appVersion),
               },
             ]
           : []),
-        { name: 'vortexmc-bridge/config.properties', content: configProps },
+        { name: 'vortexmc-proxy/config.properties', content: configProps },
       ];
 
       if (!pomXml && !hasPrebuiltJar) {
-        res.status(500).json({ error: 'Bridge plugin source files are missing on the server' });
+        res.status(500).json({ error: 'vortexmc-proxy source files are missing on the server' });
         return;
       }
 
       if (hasPrebuiltJar) {
         const jarBuf = await fs.readFile(PREBUILT_BRIDGE_JAR_PATH);
         entries.push({
-          name: 'vortexmc-bridge/vortexmc-bridge.jar',
+          name: 'vortexmc-proxy/vortexmc-proxy.jar',
           content: jarBuf,
         });
       }
 
       const zipBuf = createZipArchive(entries);
       res.setHeader('Content-Type', 'application/zip');
-      res.setHeader('Content-Disposition', 'attachment; filename="vortexmc-bridge-kit.zip"');
+      res.setHeader('Content-Disposition', 'attachment; filename="vortexmc-proxy-kit.zip"');
       res.setHeader('Cache-Control', 'no-store');
       res.send(zipBuf);
     } catch (err) {
       res.status(500).json({
-        error: err instanceof Error ? err.message : 'Failed to package bridge plugin bundle',
+        error: err instanceof Error ? err.message : 'Failed to package vortexmc-proxy bundle',
       });
     }
   });
 
   const translateBridgeTomlRpcError = (rawErr: string): string => {
     if (rawErr.includes('Unsupported bridge action')) {
-      return `Your Velocity server is running an older VortexMCBridge plugin JAR. Download the updated plugin JAR / Bridge Kit (v${latestBridgePluginVersion}+) from your Velocity server details in the Servers tab, replace plugins/vortexmc-bridge.jar on Velocity, and restart Velocity.`;
+      return `Your Velocity server is running an older vortexmc-proxy plugin JAR. Download the updated plugin JAR / kit (v${latestBridgePluginVersion}+) from your Velocity server details in the Servers tab, replace plugins/vortexmc-proxy.jar on Velocity, and restart Velocity.`;
     }
     return rawErr;
   };
@@ -2526,7 +2526,7 @@ async function bootstrap() {
         if (!nodeId || !nodeBridgeManager.isConnected(nodeId)) {
           res.status(409).json({
             error:
-              'Connect Velocity Bridge or install VortexMCNodeBridge on the player’s server to kick players.',
+              'Connect vortexmc-proxy or install vortexmc-server on the player’s server to kick players.',
           });
           return;
         }
@@ -2564,7 +2564,7 @@ async function bootstrap() {
     }
     if (!bridgeManager.isConnected()) {
       res.status(409).json({
-        error: 'Transferring players between servers requires a connected Velocity Management Bridge.',
+        error: 'Transferring players between servers requires a connected vortexmc-proxy plugin.',
       });
       return;
     }
@@ -2682,11 +2682,11 @@ async function bootstrap() {
     }
   });
 
-  // Backend Node Bridge pairing, console commands, and log management
+  // vortexmc-server companion plugin pairing, console commands, and log management
   app.post('/api/nodes/:id/bridge/token', requireAuth, (req, res) => {
     const backend = persistedConfig?.backends.find((b) => b.id === req.params.id);
     if (!backend || !backend.bridgeToken) {
-      res.status(404).json({ error: 'Backend server or node bridge token not found' });
+      res.status(404).json({ error: 'Backend server or vortexmc-server token not found' });
       return;
     }
     res.json({
@@ -2703,7 +2703,7 @@ async function bootstrap() {
       return;
     }
     persistedConfig = updated;
-    nodeBridgeManager.disconnectNode(req.params.id, 'Node bridge token rotated by administrator');
+    nodeBridgeManager.disconnectNode(req.params.id, 'vortexmc-server token rotated by administrator');
     const saved = updated.backends.find((b) => b.id === req.params.id);
     const status = nodeBridgeManager.getStatusSnapshot(
       req.params.id,
@@ -2714,7 +2714,7 @@ async function bootstrap() {
     const evt = engine.addEvent(
       'node',
       'warning',
-      `Rotated Node Bridge secret token for ${saved?.name || req.params.id}`
+      `Rotated vortexmc-server secret token for ${saved?.name || req.params.id}`
     );
     broadcastAll(messages);
     broadcast({ type: 'event:new', payload: evt });
@@ -2737,11 +2737,11 @@ async function bootstrap() {
     if (!hasPrebuiltNodeJar) {
       res.status(404).json({
         error:
-          'Prebuilt node bridge JAR is not included in dev mode; use Download Node Bridge Kit (.zip) instead.',
+          'Prebuilt vortexmc-server JAR is not included in dev mode; use Download vortexmc-server Kit (.zip) instead.',
       });
       return;
     }
-    res.download(PREBUILT_NODE_BRIDGE_JAR_PATH, 'vortexmc-node-bridge.jar');
+    res.download(PREBUILT_NODE_BRIDGE_JAR_PATH, 'vortexmc-server.jar');
   });
 
   app.get('/api/nodes/:id/bridge/plugin/config', requireAuth, (req, res) => {
@@ -2754,8 +2754,8 @@ async function bootstrap() {
     const safeUrl = nodeBridgeUrl.replace(/"/g, '');
     const safeToken = backend.bridgeToken.replace(/"/g, '');
     const content = [
-      `# VortexMCNodeBridge configuration for "${backend.name}"`,
-      '# Place inside: plugins/VortexMCNodeBridge/config.yml',
+      `# vortexmc-server configuration for "${backend.name}"`,
+      '# Place inside: plugins/vortexmc-server/config.yml',
       `bridge-url: "${safeUrl}"`,
       `node-token: "${safeToken}"`,
       '',
@@ -2794,8 +2794,8 @@ async function bootstrap() {
       ]);
 
       const configYml = [
-        `# VortexMCNodeBridge configuration for "${backend.name}"`,
-        '# Copy to plugins/VortexMCNodeBridge/config.yml on this backend server',
+        `# vortexmc-server configuration for "${backend.name}"`,
+        '# Copy to plugins/vortexmc-server/config.yml on this backend server',
         `bridge-url: "${safeUrl}"`,
         `node-token: "${safeToken}"`,
         '',
@@ -2805,43 +2805,43 @@ async function bootstrap() {
         ...(pomXml
           ? [
               {
-                name: 'vortexmc-node-bridge/pom.xml',
+                name: 'vortexmc-server/pom.xml',
                 content: stampPomVersion(pomXml, appVersion),
               },
             ]
           : []),
-        ...(readmeMd ? [{ name: 'vortexmc-node-bridge/README.md', content: readmeMd }] : []),
+        ...(readmeMd ? [{ name: 'vortexmc-server/README.md', content: readmeMd }] : []),
         ...(pluginYml
           ? [
               {
-                name: 'vortexmc-node-bridge/src/main/resources/plugin.yml',
+                name: 'vortexmc-server/src/main/resources/plugin.yml',
                 content: stampNodePluginYmlVersion(pluginYml, appVersion),
               },
             ]
           : []),
         ...(pomXml
-          ? [{ name: 'vortexmc-node-bridge/src/main/resources/config.yml', content: configYml }]
+          ? [{ name: 'vortexmc-server/src/main/resources/config.yml', content: configYml }]
           : []),
         ...(javaSource
           ? [
               {
-                name: 'vortexmc-node-bridge/src/main/java/dev/vortexmc/nodebridge/VortexMCNodeBridgePlugin.java',
+                name: 'vortexmc-server/src/main/java/dev/vortexmc/nodebridge/VortexMCNodeBridgePlugin.java',
                 content: javaSource,
               },
             ]
           : []),
-        { name: 'vortexmc-node-bridge/config.yml', content: configYml },
+        { name: 'vortexmc-server/config.yml', content: configYml },
       ];
 
       if (!pomXml && !hasPrebuiltNodeJar) {
-        res.status(500).json({ error: 'Node bridge plugin source files are missing on the server' });
+        res.status(500).json({ error: 'vortexmc-server source files are missing on the server' });
         return;
       }
 
       if (hasPrebuiltNodeJar) {
         const jarBuf = await fs.readFile(PREBUILT_NODE_BRIDGE_JAR_PATH);
         entries.push({
-          name: 'vortexmc-node-bridge/vortexmc-node-bridge.jar',
+          name: 'vortexmc-server/vortexmc-server.jar',
           content: jarBuf,
         });
       }
@@ -2850,13 +2850,13 @@ async function bootstrap() {
       res.setHeader('Content-Type', 'application/zip');
       res.setHeader(
         'Content-Disposition',
-        `attachment; filename="vortexmc-node-bridge-${backend.id}.zip"`
+        `attachment; filename="vortexmc-server-${backend.id}.zip"`
       );
       res.setHeader('Cache-Control', 'no-store');
       res.send(zipBuf);
     } catch (err) {
       res.status(500).json({
-        error: err instanceof Error ? err.message : 'Failed to package node bridge plugin bundle',
+        error: err instanceof Error ? err.message : 'Failed to package vortexmc-server bundle',
       });
     }
   });
@@ -2887,7 +2887,7 @@ async function bootstrap() {
 
   const translateNodeConfigRpcError = (rawErr: string, nodeName: string): string => {
     if (rawErr.includes('Unsupported node bridge action')) {
-      return `Server "${nodeName}" is running an older VortexMCNodeBridge plugin JAR. Download the updated Node Bridge Kit (v${latestNodeBridgeVersion}+) by clicking ${nodeName} in Servers -> Overview & Node Bridge, update plugins/vortexmc-node-bridge.jar on ${nodeName}, and restart it.`;
+      return `Server "${nodeName}" is running an older vortexmc-server plugin JAR. Download the updated vortexmc-server Kit (v${latestNodeBridgeVersion}+) by clicking ${nodeName} in Servers -> Overview & vortexmc-server, update plugins/vortexmc-server.jar on ${nodeName}, and restart it.`;
     }
     return rawErr;
   };
@@ -2958,7 +2958,7 @@ async function bootstrap() {
       });
     } catch (err) {
       res.status(503).json({
-        error: err instanceof Error ? err.message : 'Unable to reach Node Bridge on server',
+        error: err instanceof Error ? err.message : 'Unable to reach vortexmc-server on server',
       });
     }
   });
@@ -3194,7 +3194,7 @@ async function bootstrap() {
     }
   });
 
-  // Per-server Minecraft plugins lifecycle (local storage + live Node Bridge push to server plugins/)
+  // Per-server Minecraft plugins lifecycle (local storage + live vortexmc-server push to server plugins/)
   app.post('/api/nodes/:id/plugins/install', requireAuth, async (req, res) => {
     const backend = engine.getBackendById(req.params.id);
     if (!backend) {
@@ -3247,7 +3247,7 @@ async function bootstrap() {
               syncWarning = translateNodeConfigRpcError(rpcRes.message, backend.name);
             }
           } catch (rpcErr) {
-            const rawMsg = rpcErr instanceof Error ? rpcErr.message : 'Node Bridge sync failed';
+            const rawMsg = rpcErr instanceof Error ? rpcErr.message : 'vortexmc-server sync failed';
             syncWarning = translateNodeConfigRpcError(rawMsg, backend.name);
           }
         }
@@ -3332,7 +3332,7 @@ async function bootstrap() {
             syncWarning = translateNodeConfigRpcError(rpcRes.message, backend.name);
           }
         } catch (rpcErr) {
-          const rawMsg = rpcErr instanceof Error ? rpcErr.message : 'Node Bridge sync failed';
+          const rawMsg = rpcErr instanceof Error ? rpcErr.message : 'vortexmc-server sync failed';
           syncWarning = translateNodeConfigRpcError(rawMsg, backend.name);
         }
       }
@@ -3426,7 +3426,7 @@ async function bootstrap() {
               syncWarning = translateNodeConfigRpcError(rpcRes.message, backend.name);
             }
           } catch (rpcErr) {
-            const rawMsg = rpcErr instanceof Error ? rpcErr.message : 'Node Bridge sync failed';
+            const rawMsg = rpcErr instanceof Error ? rpcErr.message : 'vortexmc-server sync failed';
             syncWarning = translateNodeConfigRpcError(rawMsg, backend.name);
           }
         }
@@ -3543,7 +3543,7 @@ async function bootstrap() {
             syncWarning = translateNodeConfigRpcError(rpcRes.message, backend.name);
           }
         } catch (rpcErr) {
-          const rawMsg = rpcErr instanceof Error ? rpcErr.message : 'Node Bridge sync failed';
+          const rawMsg = rpcErr instanceof Error ? rpcErr.message : 'vortexmc-server sync failed';
           syncWarning = translateNodeConfigRpcError(rawMsg, backend.name);
         }
       }
@@ -3615,14 +3615,14 @@ async function bootstrap() {
       const evt = engine.addEvent(
         'node',
         'warning',
-        `Initiated graceful shutdown on ${backend.name} via Node Bridge`
+        `Initiated graceful shutdown on ${backend.name} via vortexmc-server`
       );
       broadcast({ type: 'event:new', payload: evt });
       const latestLog = engine.getLatestLog();
       if (latestLog) broadcast({ type: 'log:new', payload: latestLog });
       res.json({ ok: true, message: result.message });
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Node Bridge is not connected';
+      const msg = err instanceof Error ? err.message : 'vortexmc-server is not connected';
       res.status(400).json({ error: translateNodeConfigRpcError(msg, backend.name) });
     }
   });

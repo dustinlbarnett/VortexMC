@@ -103,13 +103,13 @@ const CATEGORY_META: Array<{
   },
   {
     key: 'bridge_status',
-    title: 'Bridge Disconnected & Reconnected',
-    description: 'Alerts when Velocity Bridge or Node Bridge drops and when it reconnects.',
+    title: 'Plugin Disconnected & Reconnected',
+    description: 'Alerts when vortexmc-proxy or vortexmc-server drops and when it reconnects.',
   },
   {
     key: 'updates_available',
     title: 'Plugin & Server Updates Available',
-    description: 'Sends once per newly detected Velocity, bridge, or Hangar plugin release.',
+    description: 'Sends once per newly detected Velocity, companion plugin, or Hangar plugin release.',
   },
   {
     key: 'high_latency',

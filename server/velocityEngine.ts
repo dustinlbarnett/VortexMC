@@ -192,15 +192,15 @@ export class VelocityTelemetryEngine {
     lastHeartbeatAt: null,
     proxyVersion: null,
     pluginVersion: null,
-    latestPluginVersion: '1.1.0',
+    latestPluginVersion: '1.2.0',
     updateAvailable: false,
     remoteServerCount: 0,
     remotePlugins: [],
   };
-  private appVersion = '1.1.0';
+  private appVersion = '1.2.0';
   private nodeBridgeUrl = '';
   private hasPrebuiltNodeJar = false;
-  private latestNodeBridgeVersion = '1.1.0';
+  private latestNodeBridgeVersion = '1.2.0';
 
   private backends: BackendServer[] = [];
   private backendById = new Map<string, BackendServer>();
@@ -854,8 +854,8 @@ export class VelocityTelemetryEngine {
         status.connected ? 'INFO' : 'WARN',
         'NodeBridge',
         status.connected
-          ? `Node Bridge connected (${status.serverSoftware || prev.name}) — streaming live console logs`
-          : 'Node Bridge disconnected — live console streaming paused until server reconnects'
+          ? `vortexmc-server connected (${status.serverSoftware || prev.name}) — streaming live console logs`
+          : 'vortexmc-server disconnected — live console streaming paused until server reconnects'
       );
       messages.push({ type: 'node:log:new', payload: { nodeId, entry: logEntry } });
 
@@ -863,8 +863,8 @@ export class VelocityTelemetryEngine {
         'node',
         status.connected ? 'success' : 'warning',
         status.connected
-          ? `Node Bridge connected for ${prev.name} (${status.serverSoftware || 'live console active'})`
-          : `Node Bridge disconnected for ${prev.name}`
+          ? `vortexmc-server connected for ${prev.name} (${status.serverSoftware || 'live console active'})`
+          : `vortexmc-server disconnected for ${prev.name}`
       );
       messages.push({ type: 'event:new', payload: evt });
       const latestLog = this.getLatestLog();
@@ -977,8 +977,8 @@ export class VelocityTelemetryEngine {
         'proxy',
         next.connected ? 'success' : 'warning',
         next.connected
-          ? 'Velocity Management Bridge connected — direct server control active'
-          : 'Velocity Management Bridge disconnected — direct management actions paused until bridge reconnects'
+          ? 'vortexmc-proxy connected — direct server control active'
+          : 'vortexmc-proxy disconnected — direct management actions paused until it reconnects'
       );
       messages.push({ type: 'event:new', payload: evt });
       const latestLog = this.getLatestLog();
@@ -2140,8 +2140,8 @@ export class VelocityTelemetryEngine {
       } catch (err) {
         emit(
           'ERROR',
-          'VelocityBridge',
-          err instanceof Error ? err.message : 'Failed to execute command via Velocity bridge'
+          'vortexmc-proxy',
+          err instanceof Error ? err.message : 'Failed to execute command via vortexmc-proxy'
         );
         collectNewEventsAndLogs([]);
         return { outputLogs, incrementalMessages };
@@ -2149,12 +2149,12 @@ export class VelocityTelemetryEngine {
     }
 
     if (cmd === 'help' || cmd === '?') {
-      emit('INFO', 'VelocityBridge', 'Available local diagnostic commands (pair Management Bridge to execute live Velocity console commands):');
-      emit('INFO', 'VelocityBridge', '  glist               Show connected player summary (requires Management Bridge for roster)');
-      emit('INFO', 'VelocityBridge', '  ping [node]         Run an immediate TCP health probe against your Velocity or backend server(s)');
-      emit('INFO', 'VelocityBridge', '  velocity info       Display managed server version, bridge status, uptime, and RTT');
-      emit('INFO', 'VelocityBridge', '  velocity plugins    List Hangar plugins staged in data/plugins/');
-      emit('INFO', 'VelocityBridge', '  clear               Clear console log output');
+      emit('INFO', 'vortexmc-proxy', 'Available local diagnostic commands (pair vortexmc-proxy to execute live Velocity console commands):');
+      emit('INFO', 'vortexmc-proxy', '  glist               Show connected player summary (requires vortexmc-proxy for roster)');
+      emit('INFO', 'vortexmc-proxy', '  ping [node]         Run an immediate TCP health probe against your Velocity or backend server(s)');
+      emit('INFO', 'vortexmc-proxy', '  velocity info       Display managed server version, plugin status, uptime, and RTT');
+      emit('INFO', 'vortexmc-proxy', '  velocity plugins    List Hangar plugins staged in data/plugins/');
+      emit('INFO', 'vortexmc-proxy', '  clear               Clear console log output');
       collectNewEventsAndLogs([]);
       return { outputLogs, incrementalMessages };
     }
@@ -2162,17 +2162,17 @@ export class VelocityTelemetryEngine {
     if (cmd === 'glist' || cmd === 'list') {
       emit(
         'INFO',
-        'VelocityBridge',
+        'vortexmc-proxy',
         `Server ${this.config.name} (${this.config.host}:${this.config.port}): ${this.metrics.onlinePlayers} / ${this.config.maxPlayers} online`
       );
       if (this.players.length > 0) {
         emit(
           'INFO',
-          'VelocityBridge',
+          'vortexmc-proxy',
           `Roster (${this.players.length}): ${this.players.map((p) => p.username).join(', ')}`
         );
       } else {
-        emit('INFO', 'VelocityBridge', 'No players reported (connect Management Bridge for live roster details).');
+        emit('INFO', 'vortexmc-proxy', 'No players reported (connect vortexmc-proxy for live roster details).');
       }
       for (const b of this.backends) {
         emit(
@@ -2255,19 +2255,19 @@ export class VelocityTelemetryEngine {
       if (!this.proxyConfigured) {
         emit(
           'INFO',
-          'VelocityBridge',
+          'vortexmc-proxy',
           `No Velocity proxy configured yet · ${this.backends.length} Minecraft server${this.backends.length === 1 ? '' : 's'} registered`
         );
       } else {
         const upSec = this.getUptimeSeconds();
         emit(
           'INFO',
-          'VelocityBridge',
-          `${this.config.version || 'Version unknown until connected'} · Status: ${this.status} · Bridge: ${this.bridge.connected ? 'connected' : 'offline'}`
+          'vortexmc-proxy',
+          `${this.config.version || 'Version unknown until connected'} · Status: ${this.status} · vortexmc-proxy: ${this.bridge.connected ? 'connected' : 'offline'}`
         );
         emit(
           'INFO',
-          'VelocityBridge',
+          'vortexmc-proxy',
           `Server: ${this.config.host}:${this.config.port} · Online Uptime: ${upSec}s · Protocol: ${this.metrics.protocol || '—'} · RTT: ${this.metrics.avgLatencyMs.toFixed(1)}ms`
         );
       }
@@ -2277,8 +2277,8 @@ export class VelocityTelemetryEngine {
 
     emit(
       'WARN',
-      'VelocityBridge',
-      `Management Bridge is not connected. Open your Velocity server under Servers to pair VortexMCBridge before executing "${normalized}" on your Velocity server (or type "help").`
+      'vortexmc-proxy',
+      `vortexmc-proxy is not connected. Open your Velocity server under Servers to pair vortexmc-proxy before executing "${normalized}" on your Velocity server (or type "help").`
     );
     collectNewEventsAndLogs([]);
     return { outputLogs, incrementalMessages };
@@ -2336,8 +2336,8 @@ export class VelocityTelemetryEngine {
     } catch (err) {
       emitNode(
         'ERROR',
-        'NodeBridge',
-        err instanceof Error ? err.message : 'Failed to execute command via Node Bridge'
+        'vortexmc-server',
+        err instanceof Error ? err.message : 'Failed to execute command via vortexmc-server'
       );
       return { outputLogs, incrementalMessages };
     }

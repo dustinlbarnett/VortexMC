@@ -132,7 +132,7 @@ public final class VortexMCNodeBridgePlugin extends JavaPlugin implements Listen
     }
 
     private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
-        Thread t = new Thread(r, "vortexmc-node-bridge");
+        Thread t = new Thread(r, "vortexmc-server");
         t.setDaemon(true);
         return t;
     });
@@ -177,7 +177,7 @@ public final class VortexMCNodeBridgePlugin extends JavaPlugin implements Listen
         Bukkit.getPluginManager().registerEvents(this, this);
 
         if (bridgeUrl.isBlank() || nodeToken.isBlank()) {
-            getLogger().warning("VortexMCNodeBridge is unconfigured. Set bridge-url and node-token in plugins/VortexMCNodeBridge/config.yml.");
+            getLogger().warning("vortexmc-server is unconfigured. Set bridge-url and node-token in plugins/vortexmc-server/config.yml.");
             return;
         }
 
@@ -261,6 +261,7 @@ public final class VortexMCNodeBridgePlugin extends JavaPlugin implements Listen
                     this.socket = ws;
                     JsonObject auth = new JsonObject();
                     auth.addProperty("type", "node:auth");
+                    auth.addProperty("pluginId", "vortexmc-server");
                     auth.addProperty("token", nodeToken);
                     auth.addProperty("serverSoftware", Bukkit.getName() + " " + Bukkit.getVersion());
                     auth.addProperty("pluginVersion", getDescription().getVersion());
@@ -641,8 +642,9 @@ public final class VortexMCNodeBridgePlugin extends JavaPlugin implements Listen
         if (base.isEmpty() || ".".equals(base) || "..".equals(base)) {
             throw new IllegalArgumentException("Invalid plugin filename");
         }
-        if (base.toLowerCase(Locale.ROOT).contains("vortexmc-node-bridge")) {
-            throw new IllegalArgumentException("Cannot overwrite VortexMCNodeBridge plugin JAR via Hangar");
+        String lowerBase = base.toLowerCase(Locale.ROOT);
+        if (lowerBase.contains("vortexmc-server")) {
+            throw new IllegalArgumentException("Cannot overwrite vortexmc-server plugin JAR via Hangar");
         }
         if (base.endsWith(".jar.disabled") && allowDisabled) {
             return base;
@@ -921,7 +923,7 @@ public final class VortexMCNodeBridgePlugin extends JavaPlugin implements Listen
             if (event == null || shuttingDown.get()) return;
             String loggerName = event.getLoggerName() != null ? event.getLoggerName() : "";
             // Prevent feedback loop from this plugin's own bridge connection warnings
-            if (loggerName.contains("VortexMCNodeBridge")) {
+            if (loggerName.contains("vortexmc-server")) {
                 return;
             }
 

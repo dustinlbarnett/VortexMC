@@ -1158,7 +1158,7 @@ export function SettingsPanel({
         <CollapsibleSettingsTile
           id="about"
           title="About VortexMC"
-          description="Current release build and bundled companion bridge plugin versions."
+          description="Current release build and bundled companion plugin versions."
           icon={<Info className="w-4 h-4" />}
           open={openTiles.about}
           onToggle={() => toggleTile('about')}
@@ -1183,13 +1183,13 @@ export function SettingsPanel({
               </div>
             </div>
             <div>
-              <div className="text-[11px] text-slate-500">Velocity Bridge</div>
+              <div className="text-[11px] text-slate-500 font-mono">vortexmc-proxy</div>
               <div className="font-mono tabular-nums font-medium text-slate-900 dark:text-slate-100 mt-0.5">
                 {formatVersionDisplay(bridge.latestPluginVersion)}
               </div>
             </div>
             <div>
-              <div className="text-[11px] text-slate-500">Minecraft Node Bridge</div>
+              <div className="text-[11px] text-slate-500 font-mono">vortexmc-server</div>
               <div className="font-mono tabular-nums font-medium text-slate-900 dark:text-slate-100 mt-0.5">
                 {formatVersionDisplay(latestNodeBridgeVersion)}
               </div>

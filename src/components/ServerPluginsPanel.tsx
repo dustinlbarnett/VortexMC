@@ -124,7 +124,7 @@ export function ServerPluginsPanel({
             </h2>
             <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
               Add a Paper, Spigot, Purpur, or Folia server in the Servers tab first to install, toggle, update, and sync Hangar plugins over{' '}
-              <span className="font-mono">VortexMCNodeBridge</span>.
+              <span className="font-mono">vortexmc-server</span>.
             </p>
           </div>
 
@@ -185,7 +185,7 @@ export function ServerPluginsPanel({
                     ? 'bg-emerald-500'
                     : 'bg-slate-400 dark:bg-slate-600'
                 }`}
-                title={isBridgeOnline ? 'Node Bridge connected' : 'Node Bridge disconnected'}
+                title={isBridgeOnline ? 'vortexmc-server connected' : 'vortexmc-server disconnected'}
               />
               <span>{backend.name}</span>
               <span className="font-mono tabular-nums text-[11px] opacity-75">
@@ -206,7 +206,7 @@ export function ServerPluginsPanel({
           onClick={() => onOpenNodeBridge(selectedNode.id)}
           className="text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
         >
-          Bridge Settings
+          vortexmc-server Settings
         </button>
       </div>
     </div>
@@ -219,7 +219,7 @@ export function ServerPluginsPanel({
           <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
           <span>
             <span className="font-semibold">{selectedNode.name}</span> is running an older{' '}
-            <span className="font-mono">VortexMCNodeBridge</span> (
+            <span className="font-mono">vortexmc-server</span> (
             <span className="font-mono tabular-nums">
               v{bridge.pluginVersion || 'unknown'}
             </span>{' '}
@@ -227,7 +227,7 @@ export function ServerPluginsPanel({
             <span className="font-mono tabular-nums">
               v{latestNodeBridgeVersion}
             </span>
-            ). Update the bridge plugin for live Hangar sync and remote server restart support.
+            ). Update <span className="font-mono">vortexmc-server</span> for live Hangar sync and remote server restart support.
           </span>
         </div>
         <button
@@ -235,7 +235,7 @@ export function ServerPluginsPanel({
           onClick={() => onOpenNodeBridge(selectedNode.id)}
           className="px-3 py-1.5 text-xs font-medium bg-amber-600 hover:bg-amber-500 text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
-          Update Node Bridge
+          Update vortexmc-server
         </button>
       </div>
     ) : undefined;
@@ -249,13 +249,13 @@ export function ServerPluginsPanel({
       title="Minecraft Server Plugins"
       subtitle="Install, update, and toggle Paper, Spigot, Purpur, and Folia plugins per server from"
       targetNoun={selectedNode.name}
-      bridgeLabel="Node Bridge"
+      bridgeLabel="vortexmc-server"
       storagePathLabel={`/data/node-plugins/${selectedNode.id}`}
       shutdownActionLabel="server.shutdown"
       serverSelectorSlot={serverSelectorSlot}
       topWarningSlot={topWarningSlot}
       onOpenBridgeSetup={() => onOpenNodeBridge(selectedNode.id)}
-      bridgeSetupLabel="Configure Node Bridge"
+      bridgeSetupLabel="Configure vortexmc-server"
       installedPlugins={installedList}
       pendingPluginRemovals={pendingRemovals}
       proxyName={selectedNode.name}

@@ -144,8 +144,8 @@ export function PlayersPanel({
               : connectedNodeBridgeCount > 0
               ? 'Live player roster from connected Minecraft server bridges with direct kick controls.'
               : proxyConfigured
-              ? 'Pair Velocity Bridge or a server Node Bridge to view and manage connected players.'
-              : 'Pair VortexMCNodeBridge on any Minecraft server (or add a Velocity proxy) to view and manage connected players.'}
+              ? 'Pair vortexmc-proxy or vortexmc-server on a backend server to view and manage connected players.'
+              : 'Pair vortexmc-server on any Minecraft server (or add a Velocity proxy) to view and manage connected players.'}
           </p>
         </div>
 
@@ -155,10 +155,10 @@ export function PlayersPanel({
           </span>{' '}
           online {(anyBridgeConnected ? players.length : pingOnlyPlayersTotal) === 1 ? 'player' : 'players'} ·{' '}
           {bridgeConnected
-            ? 'Velocity Bridge Active'
+            ? 'vortexmc-proxy Active'
             : connectedNodeBridgeCount > 0
-            ? `${connectedNodeBridgeCount} Node ${connectedNodeBridgeCount === 1 ? 'Bridge' : 'Bridges'} Active`
-            : 'Bridge Offline'}
+            ? `${connectedNodeBridgeCount} vortexmc-server ${connectedNodeBridgeCount === 1 ? 'instance' : 'instances'} Active`
+            : 'Plugins Offline'}
         </div>
       </div>
 
@@ -269,12 +269,12 @@ export function PlayersPanel({
           <div className="p-10 text-center space-y-3">
             <Users className="w-8 h-8 text-slate-400 dark:text-slate-600 mx-auto" />
             <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
-              Bridge Required for Live Player Roster &amp; Kick Controls
+              Companion Plugin Required for Live Player Roster &amp; Kick Controls
             </p>
             <p className="text-xs text-slate-500 max-w-md mx-auto">
               {proxyConfigured
-                ? 'VortexMC manages players through either the Velocity Management Bridge or VortexMCNodeBridge on individual Minecraft servers.'
-                : 'No Velocity proxy is configured. Add a Minecraft server and pair VortexMCNodeBridge to view live players and kick players directly — no Velocity proxy required.'}
+                ? 'VortexMC manages players through either vortexmc-proxy on Velocity or vortexmc-server on individual Minecraft servers.'
+                : 'No Velocity proxy is configured. Add a Minecraft server and pair vortexmc-server to view live players and kick players directly — no Velocity proxy required.'}
               {pingOnlyPlayersTotal > 0 &&
                 ` (${pingOnlyPlayersTotal} online ${pingOnlyPlayersTotal === 1 ? 'player' : 'players'} currently detected via server ping.)`}
             </p>
@@ -285,7 +285,7 @@ export function PlayersPanel({
                   onClick={onNavigateToBridge}
                   className="inline-flex items-center px-4 py-2 text-xs font-medium bg-emerald-600 hover:bg-emerald-500 text-white transition-colors cursor-pointer"
                 >
-                  Pair Velocity Bridge
+                  Pair vortexmc-proxy
                 </button>
               )}
               {onNavigateToServers && (
@@ -417,7 +417,7 @@ export function PlayersPanel({
                                   ? 'Disconnect player from proxy'
                                   : canKickPlayer(player)
                                   ? `Disconnect player from ${player.server}`
-                                  : 'Connect Node Bridge on this server to kick player'
+                                  : 'Connect vortexmc-server on this server to kick player'
                               }
                               className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/25 disabled:opacity-40 text-rose-700 dark:text-rose-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                             >

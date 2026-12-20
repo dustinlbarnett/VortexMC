@@ -322,7 +322,7 @@ export default function App() {
     }
     if (activeTab === 'plugins') {
       return pluginsSubTab === 'velocity'
-        ? 'Plugins / Velocity Plugins (Hangar)'
+        ? 'Plugins / Velocity Plugins'
         : 'Plugins / Minecraft Server Plugins';
     }
     return navItems.find((n) => n.id === activeTab)?.label ?? 'Overview';
@@ -469,7 +469,7 @@ export default function App() {
                             : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/40'
                         }`}
                       >
-                        <span>Velocity Plugins (Hangar)</span>
+                        <span>Velocity Plugins</span>
                         {state?.plugins.length !== undefined && (
                           <span className="font-mono tabular-nums text-[11px] opacity-80">
                             {state.plugins.length}
@@ -627,7 +627,6 @@ export default function App() {
                   }}
                   onRevealBridgeToken={revealBridgeToken}
                   onDownloadBridgeAsset={downloadBridgeAsset}
-                  onFetchLatencyHistory={fetchLatencyHistory}
                 />
               ) : activeTab === 'nodes' ? (
                 <BackendNodesPanel

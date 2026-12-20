@@ -130,7 +130,7 @@ export class BackendNodeBridgeManager {
   public getStatusSnapshot(
     nodeId: string,
     tokenMasked: string,
-    latestPluginVersion = '1.1.0'
+    latestPluginVersion = '1.2.0'
   ): NodeBridgeStatus {
     const conn = this.connections.get(nodeId);
     const connected = Boolean(
@@ -243,6 +243,7 @@ export class BackendNodeBridgeManager {
         try {
           const msg = JSON.parse(raw.toString('utf8')) as {
             type?: string;
+            pluginId?: string;
             token?: string;
             serverSoftware?: string;
             pluginVersion?: string;
@@ -257,13 +258,23 @@ export class BackendNodeBridgeManager {
 
           if (!ws.authenticated) {
             if (msg?.type !== 'node:auth' || typeof msg.token !== 'string') {
-              ws.send(JSON.stringify({ type: 'node:auth:error', error: 'Node bridge auth required' }));
+              ws.send(JSON.stringify({ type: 'node:auth:error', error: 'vortexmc-server auth required' }));
               ws.close(4001, 'Unauthorized');
+              return;
+            }
+            if (msg.pluginId !== 'vortexmc-server') {
+              ws.send(
+                JSON.stringify({
+                  type: 'node:auth:error',
+                  error: 'Incompatible plugin. Please install vortexmc-server.',
+                })
+              );
+              ws.close(4002, 'Incompatible plugin');
               return;
             }
             const matched = callbacks.resolveNodeByToken(msg.token);
             if (!matched) {
-              ws.send(JSON.stringify({ type: 'node:auth:error', error: 'Invalid node bridge token' }));
+              ws.send(JSON.stringify({ type: 'node:auth:error', error: 'Invalid vortexmc-server token' }));
               ws.close(4001, 'Unauthorized');
               return;
             }
@@ -423,7 +434,7 @@ export class BackendNodeBridgeManager {
     if (!conn || !conn.socket.authenticated || conn.socket.readyState !== WebSocket.OPEN) {
       return Promise.reject(
         new Error(
-          'Node Bridge is not connected for this backend server. Install VortexMCNodeBridge on this server to stream logs and execute commands.'
+          'vortexmc-server is not connected for this backend server. Install vortexmc-server on this server to stream logs and execute commands.'
         )
       );
     }

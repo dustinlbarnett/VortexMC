@@ -93,7 +93,7 @@ export class VelocityBridgeManager {
     latestPluginVersion?: string;
   }): BridgeStatus {
     const connected = this.isConnected();
-    const latestPluginVersion = options.latestPluginVersion || '1.1.0';
+    const latestPluginVersion = options.latestPluginVersion || '1.2.0';
     const pluginVersion = connected ? this.pluginVersion : null;
     const outdatedByVersion = isBridgePluginOutdated(pluginVersion, latestPluginVersion, {
       treatMissingAsOutdated: true,
@@ -207,6 +207,7 @@ export class VelocityBridgeManager {
         try {
           const msg = JSON.parse(raw.toString('utf8')) as {
             type?: string;
+            pluginId?: string;
             token?: string;
             pluginVersion?: string;
             id?: string;
@@ -219,13 +220,23 @@ export class VelocityBridgeManager {
 
           if (!ws.authenticated) {
             if (msg?.type !== 'bridge:auth' || typeof msg.token !== 'string') {
-              ws.send(JSON.stringify({ type: 'bridge:auth:error', error: 'Bridge auth required' }));
+              ws.send(JSON.stringify({ type: 'bridge:auth:error', error: 'vortexmc-proxy auth required' }));
               ws.close(4001, 'Unauthorized');
+              return;
+            }
+            if (msg.pluginId !== 'vortexmc-proxy') {
+              ws.send(
+                JSON.stringify({
+                  type: 'bridge:auth:error',
+                  error: 'Incompatible plugin. Please install vortexmc-proxy.',
+                })
+              );
+              ws.close(4002, 'Incompatible plugin');
               return;
             }
             const expected = callbacks.getExpectedToken();
             if (!expected || !tokensEqualConstantTime(msg.token, expected)) {
-              ws.send(JSON.stringify({ type: 'bridge:auth:error', error: 'Invalid bridge token' }));
+              ws.send(JSON.stringify({ type: 'bridge:auth:error', error: 'Invalid vortexmc-proxy token' }));
               ws.close(4001, 'Unauthorized');
               return;
             }
@@ -319,7 +330,7 @@ export class VelocityBridgeManager {
               }));
               if (!this.pluginVersion) {
                 const selfPlugin = this.remotePlugins.find(
-                  (p) => p.id.toLowerCase() === 'vortexmc-bridge'
+                  (p) => p.id.toLowerCase() === 'vortexmc-proxy'
                 );
                 if (selfPlugin?.version && selfPlugin.version !== 'unknown') {
                   this.pluginVersion = selfPlugin.version.slice(0, 32);
@@ -370,7 +381,7 @@ export class VelocityBridgeManager {
     if (!this.isConnected() || !this.activeSocket) {
       return Promise.reject(
         new Error(
-          'Velocity Management Bridge is not connected. Install VortexMCBridge on your proxy to run live management actions.'
+          'vortexmc-proxy is not connected. Install vortexmc-proxy on your Velocity proxy to run live management actions.'
         )
       );
     }

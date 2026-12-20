@@ -53,10 +53,10 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 @Plugin(
-    id = "vortexmc-bridge",
-    name = "VortexMCBridge",
-    version = "1.1.0",
-    description = "Authenticated real-time management bridge for VortexMC",
+    id = "vortexmc-proxy",
+    name = "vortexmc-proxy",
+    version = "1.2.0",
+    description = "Authenticated proxy companion plugin for VortexMC",
     authors = {"VortexMC"}
 )
 public class VortexMCBridgePlugin {
@@ -75,7 +75,7 @@ public class VortexMCBridgePlugin {
     private final Path velocityBackupPath;
 
     private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
-        Thread t = new Thread(r, "vortexmc-bridge");
+        Thread t = new Thread(r, "vortexmc-proxy");
         t.setDaemon(true);
         return t;
     });
@@ -115,7 +115,7 @@ public class VortexMCBridgePlugin {
         this.startedAtMs = System.currentTimeMillis();
         loadOrCreateConfig();
         if (bridgeUrl.isBlank() || bridgeToken.isBlank()) {
-            logger.warn("VortexMCBridge is unconfigured. Set bridge-url and bridge-token in {}",
+            logger.warn("vortexmc-proxy is unconfigured. Set bridge-url and bridge-token in {}",
                 dataDirectory.resolve("config.properties"));
             return;
         }
@@ -167,7 +167,7 @@ public class VortexMCBridgePlugin {
                 props.setProperty("bridge-url", "ws://127.0.0.1:3000/bridge");
                 props.setProperty("bridge-token", "");
                 try (OutputStream out = Files.newOutputStream(configPath)) {
-                    props.store(out, "VortexMCBridge configuration - paste Bridge URL and Token from VortexMC");
+                    props.store(out, "vortexmc-proxy configuration - paste Bridge URL and Token from VortexMC");
                 }
             }
             this.bridgeUrl = props.getProperty("bridge-url", "").trim();
@@ -196,6 +196,7 @@ public class VortexMCBridgePlugin {
                     this.socket = ws;
                     JsonObject auth = new JsonObject();
                     auth.addProperty("type", "bridge:auth");
+                    auth.addProperty("pluginId", "vortexmc-proxy");
                     auth.addProperty("token", bridgeToken);
                     auth.addProperty("pluginVersion", getOwnPluginVersion());
                     sendJson(auth);
@@ -274,9 +275,9 @@ public class VortexMCBridgePlugin {
 
     private String getOwnPluginVersion() {
         return proxy.getPluginManager()
-            .getPlugin("vortexmc-bridge")
+            .getPlugin("vortexmc-proxy")
             .flatMap(container -> container.getDescription().getVersion())
-            .orElse("1.1.0");
+            .orElse("1.2.0");
     }
 
     private JsonArray collectPluginsJson() {

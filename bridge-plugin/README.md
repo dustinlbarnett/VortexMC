@@ -1,4 +1,4 @@
-# VortexMCBridge
+# vortexmc-proxy
 
 Lightweight Velocity 3.3+ companion plugin that gives VortexMC full real-time management over your configured Velocity proxy:
 
@@ -12,11 +12,11 @@ Lightweight Velocity 3.3+ companion plugin that gives VortexMC full real-time ma
 
 ## Installation
 
-1. If you downloaded `vortexmc-bridge.jar` directly from the VortexMC dashboard, skip to step 2. Otherwise build from this directory with Java 17+ and Maven:
+1. If you downloaded `vortexmc-proxy.jar` directly from the VortexMC dashboard, skip to step 2. Otherwise build from this directory with Java 17+ and Maven:
    ```bash
    mvn clean package
    ```
-   The compiled plugin JAR will be at `target/vortexmc-bridge.jar`.
-2. Copy `vortexmc-bridge.jar` into your Velocity server's `plugins/` folder.
-3. Copy `config.properties` into `plugins/vortexmc-bridge/config.properties` (or start Velocity once to generate it, then paste your Bridge URL and Bridge Token from VortexMC -> **Server & Bridge**).
+   The compiled plugin JAR will be at `target/vortexmc-proxy.jar`.
+2. Copy `vortexmc-proxy.jar` into your Velocity server's `plugins/` folder.
+3. Copy `config.properties` into `plugins/vortexmc-proxy/config.properties` (or start Velocity once to generate it, then paste your Bridge URL and Bridge Token from VortexMC -> **Servers** -> **Velocity Proxy**).
 4. Start or restart Velocity.

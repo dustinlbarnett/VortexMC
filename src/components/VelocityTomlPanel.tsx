@@ -285,10 +285,10 @@ export function VelocityTomlPanel({
           </div>
           <div className="max-w-md mx-auto space-y-1.5">
             <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-              Management Bridge Required to Edit velocity.toml
+              vortexmc-proxy Required to Edit velocity.toml
             </h2>
             <p className="text-xs text-slate-600 dark:text-slate-400">
-              Because <span className="font-mono">velocity.toml</span> lives inside your Velocity server directory, pair <span className="font-mono">VortexMCBridge</span> under Proxy &amp; Management Bridge so the dashboard can read, back up, validate, and reload it safely.
+              Because <span className="font-mono">velocity.toml</span> lives inside your Velocity server directory, pair <span className="font-mono">vortexmc-proxy</span> under Proxy &amp; vortexmc-proxy so the dashboard can read, back up, validate, and reload it safely.
             </p>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-2.5">
@@ -308,7 +308,7 @@ export function VelocityTomlPanel({
               className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium bg-emerald-600 hover:bg-emerald-500 text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Link2 className="w-3.5 h-3.5" />
-              Configure Management Bridge
+              Configure vortexmc-proxy
             </button>
           </div>
         </div>

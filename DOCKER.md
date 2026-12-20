@@ -78,7 +78,7 @@ Using the named Docker volume `vortexmc_data` keeps your configuration and insta
 
 ### Sharing a Host Velocity `plugins/` Directory (Optional)
 
-If your Velocity server runs directly on the host and you want VortexMC to write downloaded Hangar JARs straight into its `plugins/` folder (in addition to pushing over the Management Bridge), bind-mount that directory into `/app/data/plugins` and ensure UID `1000` (`node` inside the container) has write access:
+If your Velocity server runs directly on the host and you want VortexMC to write downloaded Hangar JARs straight into its `plugins/` folder (in addition to pushing over `vortexmc-proxy`), bind-mount that directory into `/app/data/plugins` and ensure UID `1000` (`node` inside the container) has write access:
 
 ```bash
 sudo chown -R 1000:1000 /opt/velocity/plugins
@@ -91,10 +91,10 @@ Then uncomment the host bind mount in `compose.yaml` (or pass `-v /opt/velocity/
 ## Pairing Your Velocity Server
 
 1. Complete the **Setup Wizard** on first launch (`http://<server-ip>:3000`) to set your admin credentials and Velocity server endpoint (`host.docker.internal` if Velocity runs on the same Docker host, or your Velocity host IP/domain).
-2. Open **Overview** or **Server & Bridge** in the dashboard to download the pre-built **`vortexmc-bridge.jar`** and your pre-filled **`config.properties`** (containing the `/bridge` WebSocket URL and `vm_br_...` secret token).
-3. Install `vortexmc-bridge.jar` into Velocity's `plugins/` folder and place `config.properties` at `plugins/vortexmc-bridge/config.properties`, then restart Velocity.
+2. Open **Overview** or **Servers → Velocity Proxy** in the dashboard to download the pre-built **`vortexmc-proxy.jar`** and your pre-filled **`config.properties`** (containing the `/bridge` WebSocket URL and `vm_br_...` secret token).
+3. Install `vortexmc-proxy.jar` into Velocity's `plugins/` folder and place `config.properties` at `plugins/vortexmc-proxy/config.properties`, then restart Velocity.
 
-*(Note: Optional TCP health checks pause automatically when no dashboard browser is open and enforce a minimum 5-second interval. Once `VortexMCBridge` connects outbound to `/bridge`, your Velocity server stays online and fully manageable even if its public game port is firewalled from the container.)*
+*(Note: Optional TCP health checks pause automatically when no dashboard browser is open and enforce a minimum 5-second interval. Once `vortexmc-proxy` connects outbound to `/bridge`, your Velocity server stays online and fully manageable even if its public game port is firewalled from the container.)*
 
 ---
 

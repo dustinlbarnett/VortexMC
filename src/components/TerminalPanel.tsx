@@ -280,11 +280,11 @@ export function TerminalPanel({
                 </>
               ) : (
                 <>
-                  Node Bridge is offline for{' '}
+                  vortexmc-server is offline for{' '}
                   <span className="font-mono text-slate-800 dark:text-slate-300">
                     {selectedBackend.name}
                   </span>{' '}
-                  ({selectedBackend.host}:{selectedBackend.port}). Pair VortexMCNodeBridge to stream live logs and run commands.
+                  ({selectedBackend.host}:{selectedBackend.port}). Pair vortexmc-server to stream live logs and run commands.
                 </>
               )
             ) : (
@@ -292,8 +292,8 @@ export function TerminalPanel({
                 {bridgeConnected ? 'Connected directly to ' : 'Local diagnostics for '}
                 <span className="font-mono text-slate-800 dark:text-slate-300">{proxyName}</span>
                 {bridgeConnected
-                  ? ' via Management Bridge — run any Velocity command.'
-                  : ' (open your Velocity server in Servers to pair Management Bridge and execute live Velocity console commands).'}
+                  ? ' via vortexmc-proxy — run any Velocity command.'
+                  : ' (open your Velocity server in Servers to pair vortexmc-proxy and execute live Velocity console commands).'}
               </>
             )}
           </p>
@@ -396,7 +396,7 @@ export function TerminalPanel({
         )}
       </div>
 
-      {/* Actionable Pairing Notice when Backend Node Bridge is Offline */}
+      {/* Actionable Pairing Notice when Backend vortexmc-server is Offline */}
       {selectedBackend && !activeNodeConnected && (
         <div className="bg-amber-50 dark:bg-amber-950/25 border border-amber-200 dark:border-amber-800/60 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-start gap-2.5 text-xs text-amber-900 dark:text-amber-200 min-w-0 flex-1">
@@ -404,7 +404,7 @@ export function TerminalPanel({
             <span>
               To view live console messages and run commands on{' '}
               <span className="font-mono font-semibold">{selectedBackend.name}</span>, install{' '}
-              <span className="font-mono">VortexMCNodeBridge</span> on that server with its unique node token over WireGuard or LAN.
+              <span className="font-mono">vortexmc-server</span> on that server with its unique node token over WireGuard or LAN.
             </span>
           </div>
           <button
@@ -412,7 +412,7 @@ export function TerminalPanel({
             onClick={() => onOpenNodePairing(selectedBackend.id)}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-amber-600 hover:bg-amber-500 text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            Configure Node Bridge
+            Configure vortexmc-server
           </button>
         </div>
       )}
@@ -487,7 +487,7 @@ export function TerminalPanel({
                     No live logs received from {selectedBackend.name} yet
                   </p>
                   <p className="font-sans text-xs text-slate-500 max-w-md">
-                    Velocity only forwards player traffic and cannot read backend console output directly. Install the Node Bridge plugin on {selectedBackend.name} to stream console logs here.
+                    Velocity only forwards player traffic and cannot read backend console output directly. Install <span className="font-mono">vortexmc-server</span> on {selectedBackend.name} to stream console logs here.
                   </p>
                 </>
               ) : (
@@ -574,10 +574,10 @@ export function TerminalPanel({
               selectedBackend
                 ? activeNodeConnected
                   ? `Execute any server command on ${selectedBackend.name} (e.g. "list", "tps", "say Hello")`
-                  : `Pair VortexMCNodeBridge on ${selectedBackend.name} under Servers to run commands`
+                  : `Pair vortexmc-server on ${selectedBackend.name} under Servers to run commands`
                 : bridgeConnected
                 ? 'Execute any Velocity server command (e.g. "velocity reload", "glist", "send <player> <server>")'
-                : 'Enter local diagnostic command (e.g. "help", "ping", "velocity info") — pair Bridge for full console'
+                : 'Enter local diagnostic command (e.g. "help", "ping", "velocity info") — pair vortexmc-proxy for full console'
             }
             className="flex-1 bg-transparent text-sm font-mono text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none disabled:opacity-60"
           />

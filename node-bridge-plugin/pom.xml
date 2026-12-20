@@ -5,11 +5,11 @@
     <modelVersion>4.0.0</modelVersion>
 
     <groupId>dev.vortexmc</groupId>
-    <artifactId>vortexmc-node-bridge</artifactId>
-    <version>1.1.0</version>
+    <artifactId>vortexmc-server</artifactId>
+    <version>1.2.0</version>
     <packaging>jar</packaging>
-    <name>VortexMCNodeBridge</name>
-    <description>Authenticated live console, command, and config management bridge plugin for Paper, Spigot, and Folia backend servers</description>
+    <name>vortexmc-server</name>
+    <description>Authenticated live console, command, and config management plugin for Paper, Spigot, Purpur, and Folia servers</description>
 
     <properties>
         <maven.compiler.source>17</maven.compiler.source>
@@ -40,7 +40,7 @@
     </dependencies>
 
     <build>
-        <finalName>vortexmc-node-bridge</finalName>
+        <finalName>vortexmc-server</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
