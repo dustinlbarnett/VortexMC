@@ -141,6 +141,7 @@ export default function App() {
     probeNow,
     setMonitoringPaused,
     updateProxyConfig,
+    removeProxyConfig,
     testServerConnection,
     downloadConfigBackup,
     restoreConfigBackup,
@@ -165,7 +166,6 @@ export default function App() {
     revealNodeBridgeToken,
     rotateNodeBridgeToken,
     downloadNodeBridgeAsset,
-    checkAllUpdates,
     reloadProxy,
     shutdownProxy,
     kickPlayer,
@@ -288,10 +288,19 @@ export default function App() {
     : 0;
   const totalPluginsCount = state ? state.plugins.length + totalNodePluginsCount : undefined;
 
+  const backendPlayersTotal = state
+    ? state.backends.reduce((sum, b) => sum + (b.status !== 'offline' ? b.onlinePlayers : 0), 0)
+    : 0;
+  const totalPlayersCount = state
+    ? state.proxyConfigured && state.status === 'online'
+      ? Math.max(state.metrics.onlinePlayers, state.players.length, backendPlayersTotal)
+      : Math.max(state.players.length, backendPlayersTotal)
+    : undefined;
+
   const navItems: Array<{ id: NavTab; label: string; Icon: typeof Activity; count?: number }> = [
     { id: 'overview', label: 'Overview', Icon: Activity },
     { id: 'nodes', label: 'Servers', Icon: Server, count: totalServerCount },
-    { id: 'players', label: 'Players', Icon: Users, count: state?.metrics.onlinePlayers },
+    { id: 'players', label: 'Players', Icon: Users, count: totalPlayersCount },
     { id: 'plugins', label: 'Plugins', Icon: Package, count: totalPluginsCount },
     { id: 'terminal', label: 'Console', Icon: Terminal, count: state?.logs.length },
     { id: 'settings', label: 'Settings', Icon: Settings },
@@ -645,8 +654,6 @@ export default function App() {
                   state={state}
                   onProbeProxy={probeNow}
                   onPingNode={pingBackendNode}
-                  onCheckAllUpdates={checkAllUpdates}
-                  onUpdatePlugin={updatePlugin}
                   onNavigate={(tab) => {
                     if (tab === 'plugins') {
                       setPluginsMenuOpen(true);
@@ -697,6 +704,7 @@ export default function App() {
                   onOpenAddVelocityWizard={() => setAddVelocityWizardOpen(true)}
                   onTestConnection={testServerConnection}
                   onUpdateProxyConfig={updateProxyConfig}
+                  onRemoveProxy={removeProxyConfig}
                   onProbeProxy={probeNow}
                   onSetMonitoringPaused={setMonitoringPaused}
                   onReloadProxy={reloadProxy}
@@ -722,10 +730,14 @@ export default function App() {
                 <PlayersPanel
                   players={state.players}
                   backends={state.backends}
+                  proxyConfigured={state.proxyConfigured}
                   bridgeConnected={state.bridge.connected}
                   onKickPlayer={kickPlayer}
                   onSendPlayer={sendPlayer}
-                  onNavigateToBridge={() => openVelocityDetail('bridge')}
+                  onNavigateToBridge={() =>
+                    state.proxyConfigured ? openVelocityDetail('bridge') : selectTab('nodes')
+                  }
+                  onNavigateToServers={() => selectTab('nodes')}
                 />
               ) : activeTab === 'plugins' ? (
                 pluginsSubTab === 'velocity' ? (

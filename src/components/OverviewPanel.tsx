@@ -7,16 +7,13 @@ import {
   CheckCircle2,
   Copy,
   Download,
-  ExternalLink,
   Link2,
-  Package,
   PauseCircle,
   Plus,
   RefreshCw,
   Server,
 } from 'lucide-react';
 import type { LatencyHistoryQueryResponse, VelocityDashboardState } from '../types/velocity';
-import { evaluatePluginRuntimeStatus } from '../utils/pluginRuntime';
 import { LatencyChart } from './LatencyChart';
 import { TruncatedText } from './TruncatedText';
 
@@ -24,8 +21,6 @@ interface OverviewPanelProps {
   state: VelocityDashboardState;
   onProbeProxy: () => Promise<unknown>;
   onPingNode: (id: string) => Promise<unknown>;
-  onCheckAllUpdates: () => Promise<unknown>;
-  onUpdatePlugin: (slug: string) => Promise<unknown>;
   onNavigate: (tab: 'nodes' | 'players' | 'plugins' | 'settings') => void;
   onOpenVelocityDetail: (tab?: 'bridge' | 'toml') => void;
   onOpenNodeDetail: (nodeId: string, tab?: 'bridge' | 'config') => void;
@@ -60,8 +55,6 @@ export function OverviewPanel({
   state,
   onProbeProxy,
   onPingNode,
-  onCheckAllUpdates,
-  onUpdatePlugin,
   onNavigate,
   onOpenVelocityDetail,
   onOpenNodeDetail,
@@ -82,16 +75,11 @@ export function OverviewPanel({
     backends,
     players,
     events,
-    plugins,
-    velocityUpdate,
     lastProbeError,
     bridge,
-    latestNodeBridgeVersion,
     telemetryStorage,
   } = state;
 
-  const [checkingUpdates, setCheckingUpdates] = useState(false);
-  const [updatingSlug, setUpdatingSlug] = useState<string | null>(null);
   const [probingProxy, setProbingProxy] = useState(false);
   const [pingingNodeId, setPingingNodeId] = useState<string | null>(null);
   const [copiedItem, setCopiedItem] = useState<'url' | 'token' | null>(null);
@@ -151,15 +139,6 @@ export function OverviewPanel({
     backends.length,
     onFetchLatencyHistory,
   ]);
-
-  const outdatedPlugins = plugins.filter((p) => p.updateAvailable);
-  const connectedNodeBridgeBackends = backends.filter((b) => b.nodeBridge?.connected);
-  const outdatedNodeBridges = connectedNodeBridgeBackends.filter((b) => b.nodeBridge?.updateAvailable);
-  const hasAnyOutdated =
-    velocityUpdate.outdated ||
-    outdatedPlugins.length > 0 ||
-    bridge.updateAvailable ||
-    outdatedNodeBridges.length > 0;
 
   const handleCopyUrl = async () => {
     setCopyError(null);
@@ -322,24 +301,6 @@ export function OverviewPanel({
 
     return null;
   }, [lastMinuteSamples, backends]);
-
-  const pluginRuntimeRows = useMemo(() => {
-    const sorted = [...plugins].sort(
-      (a, b) => Number(b.updateAvailable) - Number(a.updateAvailable)
-    );
-    return sorted.map((plugin) => ({
-      plugin,
-      runtime: evaluatePluginRuntimeStatus(plugin, bridge.connected, bridge.remotePlugins),
-    }));
-  }, [plugins, bridge.connected, bridge.remotePlugins]);
-
-  const hasPendingPluginRestart = useMemo(
-    () =>
-      bridge.connected &&
-      (pluginRuntimeRows.some((row) => row.runtime.needsRestart) ||
-        state.pendingPluginRemovals.length > 0),
-    [bridge.connected, pluginRuntimeRows, state.pendingPluginRemovals.length]
-  );
 
   const proxyStatusRow = {
     online: { label: 'Online', className: 'text-emerald-600 dark:text-emerald-400' },
@@ -1034,8 +995,10 @@ export function OverviewPanel({
           <div className="px-5 py-3 border-t border-slate-200 dark:border-slate-800/80 flex items-center justify-between text-xs text-slate-600 dark:text-slate-400">
             <span className="truncate">
               {bridge.connected
-                ? `${players.length} tracked players via Velocity`
-                : 'Pair Bridge for live player tracking'}
+                ? `${players.length} tracked ${players.length === 1 ? 'player' : 'players'} via Velocity`
+                : connectedNodeBridges > 0
+                ? `${players.length} tracked ${players.length === 1 ? 'player' : 'players'} via Node Bridge`
+                : 'Pair a Bridge for live player tracking'}
             </span>
             <button
               type="button"
@@ -1047,340 +1010,6 @@ export function OverviewPanel({
           </div>
         </div>
       </div>
-
-      {/* Software & Plugin Update Compliance Section */}
-      <section className="bg-white dark:bg-[#111724] border border-slate-200 dark:border-slate-800/90 overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5">
-            {hasAnyOutdated ? (
-              <ArrowUpCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-            ) : (
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-            )}
-            <div>
-              <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-                Velocity &amp; Plugin Update Status
-              </h2>
-              <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
-                {!proxyConfigured
-                  ? 'No Velocity proxy configured'
-                  : !velocityUpdate.currentVersion
-                  ? 'Awaiting Velocity version from bridge or health check'
-                  : velocityUpdate.outdated
-                  ? 'Velocity server update available'
-                  : 'Velocity server is up to date'}{' '}
-                ·{' '}
-                {plugins.length === 0
-                  ? 'No Hangar plugins installed'
-                  : outdatedPlugins.length > 0
-                  ? `${outdatedPlugins.length} Hangar plugin${outdatedPlugins.length === 1 ? '' : 's'} out of date`
-                  : `All ${plugins.length} Hangar plugins up to date`}
-                {(bridge.updateAvailable || outdatedNodeBridges.length > 0) &&
-                  ` · Bridge update available`}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3 shrink-0">
-            {velocityUpdate.checkedAt && (
-              <span className="hidden sm:inline text-xs font-mono tabular-nums text-slate-500">
-                Checked{' '}
-                {new Date(velocityUpdate.checkedAt).toLocaleTimeString([], {
-                  hour12: false,
-                  hour: '2-digit',
-                  minute: '2-digit',
-                })}
-              </span>
-            )}
-            <button
-              type="button"
-              disabled={checkingUpdates}
-              onClick={async () => {
-                setCheckingUpdates(true);
-                try {
-                  await onCheckAllUpdates();
-                } finally {
-                  setCheckingUpdates(false);
-                }
-              }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800/80 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${checkingUpdates ? 'animate-spin' : ''}`} />
-              {checkingUpdates ? 'Checking...' : 'Check Updates'}
-            </button>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 dark:divide-slate-800/80">
-          {/* Left: Velocity Proxy Core */}
-          <div className="lg:col-span-5 p-5 flex flex-col justify-between gap-4">
-            {!proxyConfigured ? (
-              <div className="space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-slate-600 dark:text-slate-400">Velocity Proxy Core</span>
-                  <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Not added</span>
-                </div>
-                <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                  No Velocity proxy has been added yet. Add a Velocity proxy when you are ready to monitor proxy status, bridge telemetry, and PaperMC releases.
-                </p>
-                {onOpenAddVelocityWizard && (
-                  <button
-                    type="button"
-                    onClick={onOpenAddVelocityWizard}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-emerald-600 hover:bg-emerald-500 text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    Add Velocity Proxy
-                  </button>
-                )}
-                {backends.length > 0 && (
-                  <div className="divide-y divide-slate-200/80 dark:divide-slate-800/70 text-xs pt-1">
-                    <div className="py-2 flex items-center justify-between gap-3">
-                      <span className="text-slate-600 dark:text-slate-400">Minecraft Node Bridges</span>
-                      {connectedNodeBridgeBackends.length === 0 ? (
-                        <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                          No nodes connected (v{latestNodeBridgeVersion})
-                        </span>
-                      ) : outdatedNodeBridges.length > 0 ? (
-                        <button
-                          type="button"
-                          onClick={() => onNavigate('nodes')}
-                          className="inline-flex items-center gap-1 font-mono tabular-nums font-medium text-amber-600 dark:text-amber-400 hover:underline whitespace-nowrap cursor-pointer"
-                        >
-                          <ArrowUpCircle className="w-3.5 h-3.5 shrink-0" />
-                          <span>
-                            {outdatedNodeBridges.length}/{connectedNodeBridgeBackends.length} outdated (v{latestNodeBridgeVersion})
-                          </span>
-                        </button>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 font-mono tabular-nums font-medium text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
-                          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                          <span>
-                            All {connectedNodeBridgeBackends.length} current (v{latestNodeBridgeVersion})
-                          </span>
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <>
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-medium text-slate-600 dark:text-slate-400">Velocity Proxy Core</span>
-                    {velocityUpdate.error ? (
-                      <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Check unavailable</span>
-                    ) : !velocityUpdate.currentVersion ? (
-                      <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Not checked yet</span>
-                    ) : /^Velocity\s+1\.\d+/i.test(velocityUpdate.currentVersion) ? (
-                      <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Protocol range only</span>
-                    ) : velocityUpdate.outdated ? (
-                      <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-600 dark:text-amber-400">
-                        <ArrowUpCircle className="w-3.5 h-3.5" />
-                        Out of date
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400">
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        Up to date
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="divide-y divide-slate-200/80 dark:divide-slate-800/70 text-xs">
-                    <div className="py-2 flex items-center justify-between gap-3">
-                      <span className="text-slate-600 dark:text-slate-400">Reported Version</span>
-                      <span className="font-mono tabular-nums text-slate-900 dark:text-slate-100 truncate">
-                        {velocityUpdate.currentVersion || '—'}
-                      </span>
-                    </div>
-                    {/^Velocity\s+1\.\d+/i.test(velocityUpdate.currentVersion) && (
-                      <div className="py-2 text-[11px] text-slate-500 dark:text-slate-400">
-                        Public status pings report supported Minecraft client versions, not your Velocity build. Pair the Management Bridge to verify your exact Velocity JAR version.
-                      </div>
-                    )}
-                    <div className="py-2 flex items-center justify-between gap-3">
-                      <span className="text-slate-600 dark:text-slate-400">Latest PaperMC Release</span>
-                      <span className="font-mono tabular-nums text-slate-800 dark:text-slate-200">
-                        {velocityUpdate.latestVersion ? `Velocity ${velocityUpdate.latestVersion}` : '—'}
-                      </span>
-                    </div>
-                    {velocityUpdate.latestBranchVersion &&
-                      velocityUpdate.latestBranchVersion !== velocityUpdate.latestVersion && (
-                        <div className="py-2 flex items-center justify-between gap-3">
-                          <span className="text-slate-600 dark:text-slate-400">Latest Matching Branch</span>
-                          <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300">
-                            Velocity {velocityUpdate.latestBranchVersion}
-                          </span>
-                        </div>
-                      )}
-                    <div className="py-2 flex items-center justify-between gap-3">
-                      <span className="text-slate-600 dark:text-slate-400">VortexMCBridge</span>
-                      {!bridge.connected ? (
-                        <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                          Not connected (v{bridge.latestPluginVersion})
-                        </span>
-                      ) : bridge.updateAvailable ? (
-                        <button
-                          type="button"
-                          onClick={() => onOpenVelocityDetail('bridge')}
-                          className="inline-flex items-center gap-1 font-mono tabular-nums font-medium text-amber-600 dark:text-amber-400 hover:underline whitespace-nowrap cursor-pointer"
-                        >
-                          <ArrowUpCircle className="w-3.5 h-3.5 shrink-0" />
-                          <span>
-                            v{bridge.pluginVersion ?? '?'} → v{bridge.latestPluginVersion} · Update
-                          </span>
-                        </button>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 font-mono tabular-nums font-medium text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
-                          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                          <span>v{bridge.pluginVersion ?? bridge.latestPluginVersion} · Up to date</span>
-                        </span>
-                      )}
-                    </div>
-                    <div className="py-2 flex items-center justify-between gap-3">
-                      <span className="text-slate-600 dark:text-slate-400">Minecraft Node Bridges</span>
-                      {connectedNodeBridgeBackends.length === 0 ? (
-                        <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                          No nodes connected (v{latestNodeBridgeVersion})
-                        </span>
-                      ) : outdatedNodeBridges.length > 0 ? (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            outdatedNodeBridges.length === 1
-                              ? onOpenNodeDetail(outdatedNodeBridges[0].id, 'bridge')
-                              : onNavigate('nodes')
-                          }
-                          className="inline-flex items-center gap-1 font-mono tabular-nums font-medium text-amber-600 dark:text-amber-400 hover:underline whitespace-nowrap cursor-pointer"
-                        >
-                          <ArrowUpCircle className="w-3.5 h-3.5 shrink-0" />
-                          <span>
-                            {outdatedNodeBridges.length}/{connectedNodeBridgeBackends.length} outdated (v{latestNodeBridgeVersion})
-                          </span>
-                        </button>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 font-mono tabular-nums font-medium text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
-                          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                          <span>
-                            All {connectedNodeBridgeBackends.length} current (v{latestNodeBridgeVersion})
-                          </span>
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between gap-3 pt-1">
-                  <a
-                    href="https://papermc.io/downloads/velocity"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-xs text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 transition-colors"
-                  >
-                    <span>PaperMC Releases</span>
-                    <ExternalLink className="w-3 h-3" />
-                  </a>
-                </div>
-              </>
-            )}
-          </div>
-
-          {/* Right: Installed Hangar Plugins */}
-          <div className="lg:col-span-7 p-5 flex flex-col justify-between gap-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-400">
-                <Package className="w-3.5 h-3.5" />
-                <span>Installed Hangar Plugins ({plugins.length})</span>
-                {hasPendingPluginRestart && (
-                  <span className="px-1.5 py-0.5 text-[10px] font-medium bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
-                    Restart to apply
-                  </span>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={() => onNavigate('plugins')}
-                className="text-xs font-medium text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                Manage Plugins
-              </button>
-            </div>
-
-            {plugins.length === 0 ? (
-              <div className="py-6 text-center text-xs text-slate-600 dark:text-slate-400">
-                No Hangar plugins installed yet.
-              </div>
-            ) : (
-              <div className="divide-y divide-slate-200/80 dark:divide-slate-800/70 max-h-48 overflow-y-auto">
-                {pluginRuntimeRows.map(({ plugin, runtime }) => (
-                      <div
-                        key={plugin.slug}
-                        className="py-2.5 flex items-center justify-between gap-3 text-xs"
-                      >
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span className="font-medium text-slate-900 dark:text-slate-100 truncate">
-                              {plugin.name}
-                            </span>
-                            <span className="text-slate-500 font-mono tabular-nums">
-                              v{plugin.installedVersion}
-                              {plugin.updateAvailable && plugin.latestVersion
-                                ? ` → v${plugin.latestVersion}`
-                                : ''}
-                            </span>
-                          </div>
-                          <div className="text-[11px] text-slate-500 flex flex-wrap items-center gap-x-2">
-                            <span>
-                              {plugin.owner} · {plugin.enabled ? 'Enabled' : 'Disabled'}
-                            </span>
-                            {runtime.needsRestart && (
-                              <span className="text-amber-600 dark:text-amber-400 font-medium">
-                                · {runtime.label}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-
-                        {plugin.updateAvailable ? (
-                          <button
-                            type="button"
-                            disabled={updatingSlug === plugin.slug}
-                            onClick={async () => {
-                              setUpdatingSlug(plugin.slug);
-                              try {
-                                await onUpdatePlugin(plugin.slug);
-                              } finally {
-                                setUpdatingSlug(null);
-                              }
-                            }}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium bg-amber-50 hover:bg-amber-100 dark:bg-amber-500/15 dark:hover:bg-amber-500/25 border border-amber-300 dark:border-amber-500/30 text-amber-800 dark:text-amber-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                          >
-                            <ArrowUpCircle className="w-3.5 h-3.5" />
-                            {updatingSlug === plugin.slug ? 'Updating...' : 'Update'}
-                          </button>
-                        ) : runtime.needsRestart ? (
-                          <button
-                            type="button"
-                            onClick={() => onNavigate('plugins')}
-                            className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-amber-700 dark:text-amber-300 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 whitespace-nowrap shrink-0 cursor-pointer"
-                          >
-                            Restart to apply
-                          </button>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-medium whitespace-nowrap shrink-0">
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                            {runtime.state === 'applied' ? 'Active' : 'Current'}
-                          </span>
-                        )}
-                      </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      </section>
     </div>
   );
 }

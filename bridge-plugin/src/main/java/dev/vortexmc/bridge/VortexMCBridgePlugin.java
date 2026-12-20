@@ -55,7 +55,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 @Plugin(
     id = "vortexmc-bridge",
     name = "VortexMCBridge",
-    version = "1.0.0",
+    version = "1.1.0",
     description = "Authenticated real-time management bridge for VortexMC",
     authors = {"VortexMC"}
 )
@@ -276,7 +276,7 @@ public class VortexMCBridgePlugin {
         return proxy.getPluginManager()
             .getPlugin("vortexmc-bridge")
             .flatMap(container -> container.getDescription().getVersion())
-            .orElse("1.0.0");
+            .orElse("1.1.0");
     }
 
     private JsonArray collectPluginsJson() {

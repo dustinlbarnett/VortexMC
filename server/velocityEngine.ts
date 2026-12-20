@@ -25,7 +25,7 @@ import type {
   BridgeRpcResponse,
   BridgeSnapshotPayload,
 } from './bridgeManager.ts';
-import type { NodeRpcResponse } from './nodeBridgeManager.ts';
+import type { NodePlayerPayload, NodeRpcResponse } from './nodeBridgeManager.ts';
 import {
   DEFAULT_LOG_STORAGE,
   DEFAULT_TELEMETRY_STORAGE,
@@ -192,15 +192,15 @@ export class VelocityTelemetryEngine {
     lastHeartbeatAt: null,
     proxyVersion: null,
     pluginVersion: null,
-    latestPluginVersion: '1.0.0',
+    latestPluginVersion: '1.1.0',
     updateAvailable: false,
     remoteServerCount: 0,
     remotePlugins: [],
   };
-  private appVersion = '1.0.0';
+  private appVersion = '1.1.0';
   private nodeBridgeUrl = '';
   private hasPrebuiltNodeJar = false;
-  private latestNodeBridgeVersion = '1.0.0';
+  private latestNodeBridgeVersion = '1.1.0';
 
   private backends: BackendServer[] = [];
   private backendById = new Map<string, BackendServer>();
@@ -227,6 +227,8 @@ export class VelocityTelemetryEngine {
 
   private lastPlayersSyncAt = 0;
   private bridgeRosterHydrated = false;
+  private nodePlayers = new Map<string, ConnectedPlayer[]>();
+  private nodeRosterHydrated = new Set<string>();
   private pendingPluginRemovals: PendingPluginRemoval[] = [];
   private nodePlugins = new Map<string, InstalledPlugin[]>();
   private pendingNodePluginRemovals = new Map<string, PendingPluginRemoval[]>();
@@ -869,6 +871,14 @@ export class VelocityTelemetryEngine {
       if (latestLog) messages.push({ type: 'log:new', payload: latestLog });
     }
 
+    if (wasConnected && !status.connected) {
+      this.nodePlayers.delete(nodeId);
+      this.nodeRosterHydrated.delete(nodeId);
+      if (!this.bridge.connected) {
+        messages.push(...this.syncPlayersFromNodeRosters());
+      }
+    }
+
     return { messages };
   }
 
@@ -960,12 +970,7 @@ export class VelocityTelemetryEngine {
     }
     if (wasConnected && !next.connected) {
       this.bridgeRosterHydrated = false;
-      if (this.players.length > 0) {
-        const removed = this.players.map((p) => p.uuid);
-        this.players = [];
-        this.rebuildPlayerIndexes();
-        messages.push({ type: 'players:delta', payload: { removed } });
-      }
+      messages.push(...this.syncPlayersFromNodeRosters());
     }
     if (wasConnected !== next.connected) {
       const evt = this.addEvent(
@@ -1118,6 +1123,223 @@ export class VelocityTelemetryEngine {
       });
     }
 
+    return messages;
+  }
+
+  public getNodeIdForPlayer(username: string, uuid?: string): string | null {
+    const cleanUuid = typeof uuid === 'string' ? uuid.trim() : '';
+    const lowerName = username.trim().toLowerCase();
+
+    for (const [nodeId, list] of this.nodePlayers.entries()) {
+      const backend = this.backendById.get(nodeId);
+      if (!backend?.nodeBridge?.connected) continue;
+      if (cleanUuid && list.some((p) => p.uuid === cleanUuid)) {
+        return nodeId;
+      }
+      if (lowerName && list.some((p) => p.username.toLowerCase() === lowerName)) {
+        return nodeId;
+      }
+    }
+
+    const matched =
+      (cleanUuid ? this.playerByUuid.get(cleanUuid) : undefined) ??
+      this.players.find((p) => p.username.toLowerCase() === lowerName);
+    if (matched) {
+      if (matched.nodeId && this.backendById.get(matched.nodeId)?.nodeBridge?.connected) {
+        return matched.nodeId;
+      }
+      const backend = this.backendByName.get(matched.server.toLowerCase());
+      if (backend?.nodeBridge?.connected) {
+        return backend.id;
+      }
+    }
+
+    return null;
+  }
+
+  private syncPlayersFromNodeRosters(eventContext?: {
+    nodeName: string;
+    added: ConnectedPlayer[];
+    removed: ConnectedPlayer[];
+    isInitialSync: boolean;
+  }): WsServerMessage[] {
+    const mergedByUuid = new Map<string, ConnectedPlayer>();
+    for (const [nodeId, list] of this.nodePlayers.entries()) {
+      const backend = this.backendById.get(nodeId);
+      if (!backend?.nodeBridge?.connected) continue;
+      for (const player of list) {
+        if (!mergedByUuid.has(player.uuid)) {
+          mergedByUuid.set(player.uuid, player);
+        }
+      }
+    }
+
+    const nextPlayers = Array.from(mergedByUuid.values());
+    const added: ConnectedPlayer[] = [];
+    const updated: Array<Partial<ConnectedPlayer> & { uuid: string }> = [];
+    const removed: string[] = [];
+    let rosterMutated = false;
+
+    for (const next of nextPlayers) {
+      const prev = this.playerByUuid.get(next.uuid);
+      if (!prev) {
+        added.push({ ...next });
+        rosterMutated = true;
+      } else {
+        const patch: Partial<ConnectedPlayer> & { uuid: string } = { uuid: next.uuid };
+        let changed = false;
+        if (prev.username !== next.username) {
+          patch.username = next.username;
+          changed = true;
+        }
+        if (prev.server !== next.server) {
+          patch.server = next.server;
+          changed = true;
+        }
+        if (prev.nodeId !== next.nodeId) {
+          patch.nodeId = next.nodeId;
+          changed = true;
+        }
+        if (prev.latencyMs !== next.latencyMs) {
+          patch.latencyMs = next.latencyMs;
+          changed = true;
+        }
+        if (prev.protocolVersion !== next.protocolVersion) {
+          patch.protocolVersion = next.protocolVersion;
+          changed = true;
+        }
+        if (changed) {
+          updated.push(patch);
+          rosterMutated = true;
+        }
+      }
+    }
+
+    for (const prev of this.players) {
+      if (!mergedByUuid.has(prev.uuid)) {
+        removed.push(prev.uuid);
+        rosterMutated = true;
+      }
+    }
+
+    const messages: WsServerMessage[] = [];
+    if (rosterMutated) {
+      this.players = nextPlayers.map((p) => ({ ...p }));
+      this.sortPlayersAlphabetically();
+      this.rebuildPlayerIndexes();
+      const delta: PlayersDelta = {};
+      if (added.length > 0) delta.added = added;
+      if (updated.length > 0) delta.updated = updated;
+      if (removed.length > 0) delta.removed = removed;
+      messages.push({ type: 'players:delta', payload: delta });
+    }
+
+    if (eventContext) {
+      const emitPlayerEvent = (severity: 'info' | 'success', message: string) => {
+        const evt = this.addEvent('player', severity, message);
+        messages.push({ type: 'event:new', payload: evt });
+        const latestLog = this.getLatestLog();
+        if (latestLog) {
+          messages.push({ type: 'log:new', payload: latestLog });
+        }
+      };
+
+      if (eventContext.isInitialSync) {
+        if (eventContext.added.length > 0) {
+          emitPlayerEvent(
+            'info',
+            `Synced ${eventContext.added.length} active player${eventContext.added.length === 1 ? '' : 's'} on ${eventContext.nodeName}`
+          );
+        }
+      } else {
+        if (eventContext.added.length > 10) {
+          emitPlayerEvent('success', `${eventContext.added.length} players joined ${eventContext.nodeName}`);
+        } else {
+          for (const player of eventContext.added) {
+            emitPlayerEvent('success', `${player.username} joined (${eventContext.nodeName})`);
+          }
+        }
+        if (eventContext.removed.length > 10) {
+          emitPlayerEvent('info', `${eventContext.removed.length} players left ${eventContext.nodeName}`);
+        } else {
+          for (const player of eventContext.removed) {
+            emitPlayerEvent('info', `${player.username} left (${eventContext.nodeName})`);
+          }
+        }
+      }
+    }
+
+    return messages;
+  }
+
+  public applyNodeBridgePlayers(
+    nodeId: string,
+    rawPlayers: NodePlayerPayload[]
+  ): WsServerMessage[] {
+    const backendIdx = this.backends.findIndex((b) => b.id === nodeId);
+    if (backendIdx === -1) return [];
+    const backend = this.backends[backendIdx];
+    const now = Date.now();
+
+    const prevList = this.nodePlayers.get(nodeId) ?? [];
+    const prevByUuid = new Map(prevList.map((p) => [p.uuid, p]));
+    const nextList: ConnectedPlayer[] = [];
+    const seen = new Set<string>();
+    const nodeAdded: ConnectedPlayer[] = [];
+
+    for (const bp of rawPlayers) {
+      const username = String(bp.username || 'Player').trim();
+      const uuid = String(bp.uuid || '').trim() || makeFallbackId(username);
+      if (seen.has(uuid)) continue;
+      seen.add(uuid);
+
+      const latencyMs = Math.max(0, Math.round(Number(bp.latencyMs || 0)));
+      const protocolVersion = String(bp.protocolVersion || '—');
+      const prev = prevByUuid.get(uuid);
+
+      const entry: ConnectedPlayer = {
+        uuid,
+        username,
+        server: backend.name,
+        nodeId: backend.id,
+        latencyMs,
+        protocolVersion,
+        firstSeenAt: prev?.firstSeenAt ?? now,
+      };
+      nextList.push(entry);
+      if (!prev) {
+        nodeAdded.push(entry);
+      }
+    }
+
+    const nodeRemoved = prevList.filter((p) => !seen.has(p.uuid));
+    const isInitialSync = !this.nodeRosterHydrated.has(nodeId);
+    this.nodeRosterHydrated.add(nodeId);
+    this.nodePlayers.set(nodeId, nextList);
+
+    const messages: WsServerMessage[] = [];
+    // Keep backend onlinePlayers fresh even when TCP pings are blocked or stale
+    if (backend.onlinePlayers !== nextList.length) {
+      this.replaceBackendAt(backendIdx, { ...backend, onlinePlayers: nextList.length });
+      messages.push({
+        type: 'backends:delta',
+        payload: { updated: [{ id: backend.id, onlinePlayers: nextList.length }] },
+      });
+    }
+
+    // When Velocity Management Bridge is connected, it owns the authoritative proxy roster
+    if (this.bridge.connected) {
+      return messages;
+    }
+
+    messages.push(
+      ...this.syncPlayersFromNodeRosters({
+        nodeName: backend.name,
+        added: nodeAdded,
+        removed: nodeRemoved,
+        isInitialSync,
+      })
+    );
     return messages;
   }
 
@@ -1381,6 +1603,80 @@ export class VelocityTelemetryEngine {
     return { config: { ...this.config }, targetChanged, messages };
   }
 
+  public removeProxyConfig(): { previousName: string; messages: WsServerMessage[] } {
+    if (!this.proxyConfigured) {
+      throw new Error('No Velocity proxy is currently configured');
+    }
+
+    const previousName = this.config.name || 'Velocity Proxy';
+    const previousAddress = this.config.host ? `${this.config.host}:${this.config.port}` : '';
+
+    this.proxyConfigured = false;
+    this.config = {
+      name: 'Velocity Proxy',
+      host: '',
+      port: 25577,
+      motd: '',
+      version: '',
+      maxPlayers: 0,
+      probeIntervalMs: 5000,
+    };
+    this.status = 'pending';
+    this.onlineSince = null;
+    this.lastProbeAt = null;
+    this.lastProbeError = null;
+    this.latencyHistory = [];
+    this.bridgeRosterHydrated = false;
+    this.lastRtt = null;
+    this.percentilesDirty = true;
+    this.cachedPercentiles = { p50: 0, p95: 0, p99: 0 };
+    this.metrics = {
+      onlinePlayers: 0,
+      maxPlayers: 0,
+      avgLatencyMs: 0,
+      p50LatencyMs: 0,
+      p95LatencyMs: 0,
+      p99LatencyMs: 0,
+      protocol: 0,
+    };
+    this.bridge = {
+      ...this.bridge,
+      connected: false,
+      connectedAt: null,
+      lastHeartbeatAt: null,
+      proxyVersion: null,
+      pluginVersion: null,
+      updateAvailable: false,
+      remoteServerCount: 0,
+      remotePlugins: [],
+    };
+    this.velocityUpdate = {
+      ...this.velocityUpdate,
+      currentVersion: '',
+      outdated: false,
+    };
+
+    const playerSyncMessages = this.syncPlayersFromNodeRosters();
+
+    const evt = this.addEvent(
+      'proxy',
+      'warning',
+      previousAddress
+        ? `Removed Velocity proxy ${previousName} (${previousAddress}) from monitoring`
+        : `Removed Velocity proxy ${previousName} from monitoring`
+    );
+
+    const messages: WsServerMessage[] = [
+      { type: 'state:init', payload: this.getState() },
+      ...playerSyncMessages,
+      { type: 'event:new', payload: evt },
+    ];
+    const latestLog = this.getLatestLog();
+    if (latestLog) messages.push({ type: 'log:new', payload: latestLog });
+
+    return { previousName, messages };
+  }
+
   public async addBackendServer(input: {
     name: string;
     host: string;
@@ -1464,6 +1760,8 @@ export class VelocityTelemetryEngine {
     this.backendById.delete(target.id);
     this.backendByName.delete(target.name);
     this.nodeLogs.delete(target.id);
+    this.nodePlayers.delete(target.id);
+    this.nodeRosterHydrated.delete(target.id);
     this.nodePlugins.delete(target.id);
     this.pendingNodePluginRemovals.delete(target.id);
 
@@ -1472,6 +1770,9 @@ export class VelocityTelemetryEngine {
       { type: 'backends:delta', payload: { removed: [id] } },
       { type: 'event:new', payload: evt },
     ];
+    if (!this.bridge.connected) {
+      messages.push(...this.syncPlayersFromNodeRosters());
+    }
     const latestLog = this.getLatestLog();
     if (latestLog) messages.push({ type: 'log:new', payload: latestLog });
 
@@ -1706,12 +2007,16 @@ export class VelocityTelemetryEngine {
           p99LatencyMs: 0,
           protocol: 0,
         };
-        if (this.players.length > 0) {
-          playersDelta = { removed: this.players.map((p) => p.uuid) };
-          this.players = [];
-          this.bridgeRosterHydrated = false;
-          this.rebuildPlayerIndexes();
+        const prevUuids = new Set(this.players.map((p) => p.uuid));
+        const nodeSyncMsgs = this.syncPlayersFromNodeRosters();
+        if (nodeSyncMsgs.length > 0 && this.players.length < prevUuids.size) {
+          const nextUuids = new Set(this.players.map((p) => p.uuid));
+          const removed = Array.from(prevUuids).filter((id) => !nextUuids.has(id));
+          if (removed.length > 0) {
+            playersDelta = { removed };
+          }
         }
+        this.bridgeRosterHydrated = false;
       }
     } else {
       this.status = 'pending';

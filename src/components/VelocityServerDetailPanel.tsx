@@ -18,6 +18,7 @@ import {
   RefreshCw,
   RotateCcw,
   Sliders,
+  Trash2,
 } from 'lucide-react';
 import type {
   BridgeStatus,
@@ -42,6 +43,7 @@ interface VelocityServerDetailPanelProps {
   lastProbeError: string | null;
   bridge: BridgeStatus;
   onUpdateConfig: (patch: Partial<ProxyConfig>) => Promise<unknown>;
+  onRemoveProxy: () => Promise<unknown>;
   onProbeNow: () => Promise<unknown>;
   onSetMonitoringPaused: (paused: boolean) => Promise<unknown>;
   onReloadProxy: () => Promise<unknown>;
@@ -81,6 +83,7 @@ export function VelocityServerDetailPanel({
   lastProbeError,
   bridge,
   onUpdateConfig,
+  onRemoveProxy,
   onProbeNow,
   onSetMonitoringPaused,
   onReloadProxy,
@@ -110,6 +113,8 @@ export function VelocityServerDetailPanel({
   const [confirmShutdown, setConfirmShutdown] = useState(false);
   const [shutdownReason, setShutdownReason] = useState('');
   const [shuttingDownProxy, setShuttingDownProxy] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const [removing, setRemoving] = useState(false);
 
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
     null
@@ -330,6 +335,21 @@ export function VelocityServerDetailPanel({
     }
   };
 
+  const handleConfirmRemove = async () => {
+    setRemoving(true);
+    setFeedback(null);
+    try {
+      await onRemoveProxy();
+      onBackToServers();
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Failed to remove Velocity proxy',
+      });
+      setRemoving(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Unified Velocity Server Header */}
@@ -424,8 +444,49 @@ export function VelocityServerDetailPanel({
               </>
             )}
           </button>
+
+          <button
+            type="button"
+            disabled={removing}
+            onClick={() => setConfirmRemove((v) => !v)}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-700 dark:text-rose-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            Remove
+          </button>
         </div>
       </div>
+
+      {confirmRemove && (
+        <div className="p-4 bg-rose-50 dark:bg-rose-950/25 border border-rose-200 dark:border-rose-800/60 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-start gap-2 text-xs text-rose-900 dark:text-rose-200">
+            <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+            <span>
+              Remove <span className="font-mono font-semibold">{config.name}</span> ({config.host}:
+              {config.port}) from VortexMC monitoring? Management Bridge will be disconnected, while
+              your Minecraft servers remain configured.
+            </span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              disabled={removing}
+              onClick={() => setConfirmRemove(false)}
+              className="px-3 py-1.5 text-xs font-medium bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={removing}
+              onClick={handleConfirmRemove}
+              className="px-3 py-1.5 text-xs font-medium bg-rose-600 hover:bg-rose-500 disabled:opacity-60 text-white cursor-pointer"
+            >
+              {removing ? 'Removing...' : 'Confirm Remove'}
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Section Navigation Tabs */}
       <div className="border-b border-slate-200 dark:border-slate-800 flex items-center gap-1">

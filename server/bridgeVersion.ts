@@ -68,7 +68,7 @@ export function isBridgePluginOutdated(
   return compareBridgeVersions(installedVersion, latestVersion) < 0;
 }
 
-export function readPluginVersionFromPom(pomPath: string, fallback = '1.0.0'): string {
+export function readPluginVersionFromPom(pomPath: string, fallback = '1.1.0'): string {
   try {
     const xml = fsSync.readFileSync(pomPath, 'utf8');
     // Match the project's own <version> (before <properties> / <dependencies> / <build>)
@@ -103,7 +103,7 @@ export function stampNodePluginYmlVersion(yml: string, version: string): string 
   return yml.replace(/^version:[ \t]*[^\r\n]+/m, `version: ${version}`);
 }
 
-export function readAppVersionFromPackageJson(pkgPath: string, fallback = '1.0.0'): string {
+export function readAppVersionFromPackageJson(pkgPath: string, fallback = '1.1.0'): string {
   try {
     const raw = fsSync.readFileSync(pkgPath, 'utf8');
     const parsed = JSON.parse(raw) as { version?: unknown };

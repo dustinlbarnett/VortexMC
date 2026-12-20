@@ -13,6 +13,12 @@ import org.apache.logging.log4j.core.config.Configuration;
 import org.apache.logging.log4j.core.config.Property;
 import org.apache.logging.log4j.core.layout.PatternLayout;
 import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.PluginDescriptionFile;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -43,7 +49,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-public final class VortexMCNodeBridgePlugin extends JavaPlugin {
+public final class VortexMCNodeBridgePlugin extends JavaPlugin implements Listener {
 
     private static final Gson GSON = new Gson();
     private static final String APPENDER_NAME = "VortexMCNodeBridgeAppender";
@@ -168,6 +174,7 @@ public final class VortexMCNodeBridgePlugin extends JavaPlugin {
         this.nodeToken = getConfig().getString("node-token", "").trim();
 
         attachLogAppender();
+        Bukkit.getPluginManager().registerEvents(this, this);
 
         if (bridgeUrl.isBlank() || nodeToken.isBlank()) {
             getLogger().warning("VortexMCNodeBridge is unconfigured. Set bridge-url and node-token in plugins/VortexMCNodeBridge/config.yml.");
@@ -176,6 +183,16 @@ public final class VortexMCNodeBridgePlugin extends JavaPlugin {
 
         scheduler.schedule(this::connect, 500, TimeUnit.MILLISECONDS);
         scheduler.scheduleAtFixedRate(this::sendHeartbeatSafe, 15, 15, TimeUnit.SECONDS);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onPlayerJoin(PlayerJoinEvent event) {
+        scheduler.schedule(this::sendPlayersUpdateSafe, 250, TimeUnit.MILLISECONDS);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onPlayerQuit(PlayerQuitEvent event) {
+        scheduler.schedule(this::sendPlayersUpdateSafe, 150, TimeUnit.MILLISECONDS);
     }
 
     @Override
@@ -248,6 +265,7 @@ public final class VortexMCNodeBridgePlugin extends JavaPlugin {
                     auth.addProperty("serverSoftware", Bukkit.getName() + " " + Bukkit.getVersion());
                     auth.addProperty("pluginVersion", getDescription().getVersion());
                     auth.add("plugins", collectPluginsJson());
+                    auth.add("players", collectPlayersJson());
                     sendJson(auth);
                 });
         } catch (Exception ex) {
@@ -320,6 +338,7 @@ public final class VortexMCNodeBridgePlugin extends JavaPlugin {
             payload.addProperty("onlinePlayers", Bukkit.getOnlinePlayers().size());
             payload.addProperty("maxPlayers", Bukkit.getMaxPlayers());
             payload.add("plugins", collectPluginsJson());
+            payload.add("players", collectPlayersJson());
 
             JsonObject wrapper = new JsonObject();
             wrapper.addProperty("type", "node:heartbeat");
@@ -327,6 +346,85 @@ public final class VortexMCNodeBridgePlugin extends JavaPlugin {
             sendJson(wrapper);
         } catch (Throwable ignored) {
         }
+    }
+
+    private void sendPlayersUpdateSafe() {
+        if (!authenticated.get() || shuttingDown.get()) return;
+        try {
+            JsonObject payload = new JsonObject();
+            payload.addProperty("onlinePlayers", Bukkit.getOnlinePlayers().size());
+            payload.add("players", collectPlayersJson());
+
+            JsonObject wrapper = new JsonObject();
+            wrapper.addProperty("type", "node:players");
+            wrapper.add("payload", payload);
+            sendJson(wrapper);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private JsonArray collectPlayersJson() {
+        JsonArray arr = new JsonArray();
+        try {
+            String mcVersion = "—";
+            try {
+                Method getMcVersion = Bukkit.class.getMethod("getMinecraftVersion");
+                Object v = getMcVersion.invoke(null);
+                if (v != null && !v.toString().isBlank()) {
+                    mcVersion = v.toString();
+                }
+            } catch (Throwable ignored) {
+                mcVersion = Bukkit.getVersion();
+            }
+
+            for (Player player : Bukkit.getOnlinePlayers()) {
+                JsonObject p = new JsonObject();
+                p.addProperty("uuid", player.getUniqueId().toString());
+                p.addProperty("username", player.getName());
+                int ping = 0;
+                try {
+                    ping = Math.max(0, player.getPing());
+                } catch (Throwable ignored) {
+                }
+                p.addProperty("latencyMs", ping);
+
+                String proto = mcVersion;
+                try {
+                    Method getProto = player.getClass().getMethod("getProtocolVersion");
+                    Object pv = getProto.invoke(player);
+                    if (pv instanceof Number n && n.intValue() > 0) {
+                        proto = mcVersion + " (p" + n.intValue() + ")";
+                    }
+                } catch (Throwable ignored) {
+                }
+                p.addProperty("protocolVersion", proto);
+                arr.add(p);
+            }
+        } catch (Throwable ignored) {
+        }
+        return arr;
+    }
+
+    private Player findOnlinePlayer(JsonObject params) {
+        if (params.has("uuid") && params.get("uuid").isJsonPrimitive()) {
+            String rawUuid = params.get("uuid").getAsString().trim();
+            if (!rawUuid.isEmpty()) {
+                try {
+                    Player byUuid = Bukkit.getPlayer(UUID.fromString(rawUuid));
+                    if (byUuid != null) {
+                        return byUuid;
+                    }
+                } catch (IllegalArgumentException ignored) {
+                }
+            }
+        }
+        if (params.has("username") && params.get("username").isJsonPrimitive()) {
+            String username = params.get("username").getAsString().trim();
+            if (!username.isEmpty()) {
+                return Bukkit.getPlayerExact(username);
+            }
+        }
+        return null;
     }
 
     private void handleRpc(JsonObject msg) {
@@ -459,6 +557,33 @@ public final class VortexMCNodeBridgePlugin extends JavaPlugin {
                         }
                     }
                     sendRpcResult(id, true, "Removed " + cleanName + " from server plugins/");
+                }
+
+                case "player.kick" -> {
+                    Player target = findOnlinePlayer(params);
+                    if (target == null) {
+                        sendRpcResult(id, false, "Player is not currently online on this server");
+                        return;
+                    }
+                    String targetName = target.getName();
+                    String reason = params.has("reason") && params.get("reason").isJsonPrimitive()
+                        ? params.get("reason").getAsString().replaceAll("[\\r\\n\\0]", " ").trim()
+                        : "";
+                    String kickMsg = reason.isEmpty() ? "Disconnected by server administrator" : reason;
+
+                    runOnPlayerThread(target, () -> {
+                        try {
+                            if (!target.isOnline()) {
+                                sendRpcResult(id, false, "Player is no longer online");
+                                return;
+                            }
+                            target.kickPlayer(kickMsg);
+                            sendRpcResult(id, true, "Kicked " + targetName + " from server");
+                            scheduler.schedule(this::sendPlayersUpdateSafe, 200, TimeUnit.MILLISECONDS);
+                        } catch (Throwable ex) {
+                            sendRpcResult(id, false, "Kick failed: " + ex.getMessage());
+                        }
+                    });
                 }
 
                 case "server.shutdown" -> {
@@ -745,6 +870,22 @@ public final class VortexMCNodeBridgePlugin extends JavaPlugin {
         } catch (Throwable ignored) {
         }
         Bukkit.getScheduler().runTask(this, task);
+    }
+
+    private void runOnPlayerThread(Player player, Runnable task) {
+        // On Folia, player mutations such as kickPlayer must run on the entity's scheduler
+        try {
+            Method getScheduler = player.getClass().getMethod("getScheduler");
+            Object entityScheduler = getScheduler.invoke(player);
+            for (Method m : entityScheduler.getClass().getMethods()) {
+                if ("execute".equals(m.getName()) && m.getParameterCount() == 4) {
+                    m.invoke(entityScheduler, this, task, null, 0L);
+                    return;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        runOnServerThread(task);
     }
 
     private void sendRpcResult(String id, boolean ok, String message) {

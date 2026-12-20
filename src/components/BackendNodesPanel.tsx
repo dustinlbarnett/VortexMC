@@ -55,6 +55,7 @@ interface BackendNodesPanelProps {
   onOpenAddVelocityWizard: () => void;
   onTestConnection: (host: string, port: number) => Promise<SetupTestResult>;
   onUpdateProxyConfig: (patch: Partial<ProxyConfig>) => Promise<unknown>;
+  onRemoveProxy: () => Promise<unknown>;
   onProbeProxy: () => Promise<unknown>;
   onSetMonitoringPaused: (paused: boolean) => Promise<unknown>;
   onReloadProxy: () => Promise<unknown>;
@@ -122,6 +123,7 @@ export function BackendNodesPanel({
   onOpenAddVelocityWizard,
   onTestConnection,
   onUpdateProxyConfig,
+  onRemoveProxy,
   onProbeProxy,
   onSetMonitoringPaused,
   onReloadProxy,
@@ -152,6 +154,8 @@ export function BackendNodesPanel({
   const [nodeTestResult, setNodeTestResult] = useState<SetupTestResult | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [probingProxy, setProbingProxy] = useState(false);
+  const [confirmRemoveProxy, setConfirmRemoveProxy] = useState(false);
+  const [removingProxy, setRemovingProxy] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -168,6 +172,15 @@ export function BackendNodesPanel({
       onSetSelectedNodeView(null);
     }
   }, [backends, onSetSelectedNodeView, selectedNodeView]);
+
+  useEffect(() => {
+    if (!proxyConfigured) {
+      setConfirmRemoveProxy(false);
+      if (velocityDetailTab !== null) {
+        onSetVelocityDetailTab(null);
+      }
+    }
+  }, [onSetVelocityDetailTab, proxyConfigured, velocityDetailTab]);
 
   const selectedNode = selectedNodeView
     ? backends.find((b) => b.id === selectedNodeView.nodeId) ?? null
@@ -186,6 +199,7 @@ export function BackendNodesPanel({
         lastProbeError={proxyLastProbeError}
         bridge={bridge}
         onUpdateConfig={onUpdateProxyConfig}
+        onRemoveProxy={onRemoveProxy}
         onProbeNow={onProbeProxy}
         onSetMonitoringPaused={onSetMonitoringPaused}
         onReloadProxy={onReloadProxy}
@@ -276,6 +290,16 @@ export function BackendNodesPanel({
       await onProbeProxy();
     } finally {
       setProbingProxy(false);
+    }
+  };
+
+  const handleConfirmRemoveProxy = async () => {
+    setRemovingProxy(true);
+    try {
+      await onRemoveProxy();
+      setConfirmRemoveProxy(false);
+    } finally {
+      setRemovingProxy(false);
     }
   };
 
@@ -517,7 +541,38 @@ export function BackendNodesPanel({
           </div>
         </div>
       ) : (
-        <div className="bg-white dark:bg-[#111724] border border-slate-200 dark:border-slate-800/90 overflow-hidden">
+        <div className="space-y-4">
+          {confirmRemoveProxy && proxyConfigured && (
+            <div className="p-4 bg-rose-50 dark:bg-rose-950/25 border border-rose-200 dark:border-rose-800/60 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-start gap-2 text-xs text-rose-900 dark:text-rose-200">
+                <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+                <span>
+                  Remove <span className="font-mono font-semibold">{proxyConfig.name}</span> (
+                  {proxyConfig.host}:{proxyConfig.port}) from VortexMC monitoring? Management Bridge
+                  will be disconnected, while your Minecraft servers remain configured.
+                </span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={removingProxy}
+                  onClick={() => setConfirmRemoveProxy(false)}
+                  className="px-3 py-1.5 text-xs font-medium bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={removingProxy}
+                  onClick={handleConfirmRemoveProxy}
+                  className="px-3 py-1.5 text-xs font-medium bg-rose-600 hover:bg-rose-500 disabled:opacity-60 text-white cursor-pointer"
+                >
+                  {removingProxy ? 'Removing...' : 'Confirm Remove'}
+                </button>
+              </div>
+            </div>
+          )}
+          <div className="bg-white dark:bg-[#111724] border border-slate-200 dark:border-slate-800/90 overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead>
@@ -643,6 +698,15 @@ export function BackendNodesPanel({
                             className={`w-3.5 h-3.5 ${probingProxy ? 'animate-spin' : ''}`}
                           />
                           Ping
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmRemoveProxy((v) => !v)}
+                          disabled={removingProxy}
+                          aria-label={`Remove ${proxyConfig.name}`}
+                          className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                          <Trash2 className="w-4 h-4" />
                         </button>
                       </div>
                     </td>
@@ -814,6 +878,7 @@ export function BackendNodesPanel({
               </button>
             </div>
           )}
+          </div>
         </div>
       )}
     </div>

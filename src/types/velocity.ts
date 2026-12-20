@@ -39,6 +39,7 @@ export interface ConnectedPlayer {
   uuid: string;
   username: string;
   server: string;
+  nodeId?: string;
   latencyMs: number;
   protocolVersion: string;
   firstSeenAt: number;

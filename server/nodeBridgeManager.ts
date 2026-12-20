@@ -10,12 +10,43 @@ export interface NodeLogPayload {
   timestamp?: number;
 }
 
+export interface NodePlayerPayload {
+  uuid?: string;
+  username?: string;
+  latencyMs?: number;
+  protocolVersion?: string;
+}
+
 export interface NodeHeartbeatPayload {
   serverSoftware?: string;
   pluginVersion?: string;
   onlinePlayers?: number;
   maxPlayers?: number;
   plugins?: unknown[];
+  players?: unknown[];
+}
+
+function normalizeNodePlayers(raw: unknown): NodePlayerPayload[] {
+  if (!Array.isArray(raw)) return [];
+  const result: NodePlayerPayload[] = [];
+  for (const item of raw.slice(0, 500)) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Record<string, unknown>;
+    const username = typeof obj.username === 'string' ? obj.username.trim().slice(0, 32) : '';
+    const uuid = typeof obj.uuid === 'string' ? obj.uuid.trim().slice(0, 64) : '';
+    if (!username && !uuid) continue;
+    result.push({
+      uuid: uuid || undefined,
+      username: username || 'Player',
+      latencyMs: typeof obj.latencyMs === 'number' && Number.isFinite(obj.latencyMs)
+        ? Math.max(0, Math.round(obj.latencyMs))
+        : 0,
+      protocolVersion: typeof obj.protocolVersion === 'string' && obj.protocolVersion.trim()
+        ? obj.protocolVersion.trim().slice(0, 48)
+        : '—',
+    });
+  }
+  return result;
 }
 
 function normalizeRemotePlugins(raw: unknown): BridgeRemotePlugin[] {
@@ -99,7 +130,7 @@ export class BackendNodeBridgeManager {
   public getStatusSnapshot(
     nodeId: string,
     tokenMasked: string,
-    latestPluginVersion = '1.0.0'
+    latestPluginVersion = '1.1.0'
   ): NodeBridgeStatus {
     const conn = this.connections.get(nodeId);
     const connected = Boolean(
@@ -162,6 +193,7 @@ export class BackendNodeBridgeManager {
       onConnectionChanged: (nodeId: string) => void;
       onLog: (nodeId: string, log: { level: ConsoleLogLevel; source: string; message: string; timestamp?: number }) => void;
       onHeartbeat: (nodeId: string) => void;
+      onPlayersUpdate?: (nodeId: string, players: NodePlayerPayload[]) => void;
     }
   ): void {
     const scheduleHeartbeat = () => {
@@ -215,6 +247,7 @@ export class BackendNodeBridgeManager {
             serverSoftware?: string;
             pluginVersion?: string;
             plugins?: unknown[];
+            players?: unknown[];
             id?: string;
             ok?: boolean;
             message?: string;
@@ -279,6 +312,9 @@ export class BackendNodeBridgeManager {
               })
             );
             callbacks.onConnectionChanged(matched.id);
+            if (Array.isArray(msg.players)) {
+              callbacks.onPlayersUpdate?.(matched.id, normalizeNodePlayers(msg.players));
+            }
             return;
           }
 
@@ -324,6 +360,17 @@ export class BackendNodeBridgeManager {
               conn.remotePlugins = normalizeRemotePlugins(hb.plugins);
             }
             callbacks.onHeartbeat(nodeId);
+            if (Array.isArray(hb.players)) {
+              callbacks.onPlayersUpdate?.(nodeId, normalizeNodePlayers(hb.players));
+            }
+            return;
+          }
+
+          if (msg.type === 'node:players' && msg.payload && typeof msg.payload === 'object') {
+            const p = msg.payload as { players?: unknown[] };
+            if (Array.isArray(p.players)) {
+              callbacks.onPlayersUpdate?.(nodeId, normalizeNodePlayers(p.players));
+            }
             return;
           }
 

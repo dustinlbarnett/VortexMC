@@ -20,6 +20,7 @@ import type {
 } from '../types/velocity';
 
 interface EmailAlertsSettingsCardProps {
+  embedded?: boolean;
   onFetchConfig: () => Promise<{ config: EmailAlertConfig }>;
   onUpdateConfig: (
     payload: EmailAlertUpdatePayload
@@ -27,6 +28,7 @@ interface EmailAlertsSettingsCardProps {
   onSendTest: (payload?: EmailAlertUpdatePayload) => Promise<EmailTestResult>;
   onFetchHistory: (limit?: number) => Promise<{ entries: EmailAlertHistoryEntry[] }>;
   onClearHistory: () => Promise<{ ok: boolean; deleted: number }>;
+  onEnabledChange?: (enabled: boolean) => void;
 }
 
 interface SmtpPreset {
@@ -160,11 +162,13 @@ function detectPresetId(host: string): string {
 }
 
 export function EmailAlertsSettingsCard({
+  embedded = false,
   onFetchConfig,
   onUpdateConfig,
   onSendTest,
   onFetchHistory,
   onClearHistory,
+  onEnabledChange,
 }: EmailAlertsSettingsCardProps) {
   const [loadingConfig, setLoadingConfig] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -221,7 +225,8 @@ export function EmailAlertsSettingsCard({
     setSuspiciousLogonWindowMinutes(String(cfg.suspiciousLogonWindowMinutes));
     setSuspiciousWatchedText(cfg.suspiciousWatchedUsernames.join(', '));
     setCategories({ ...DEFAULT_CATEGORIES, ...cfg.categories });
-  }, []);
+    onEnabledChange?.(cfg.enabled);
+  }, [onEnabledChange]);
 
   const loadHistory = useCallback(async () => {
     setLoadingHistory(true);
@@ -378,39 +383,45 @@ export function EmailAlertsSettingsCard({
   return (
     <form
       onSubmit={handleSave}
-      className="bg-white dark:bg-[#111724] border border-slate-200 dark:border-slate-800/90 p-6 space-y-6"
+      className={
+        embedded
+          ? 'p-6 space-y-6'
+          : 'bg-white dark:bg-[#111724] border border-slate-200 dark:border-slate-800/90 p-6 space-y-6'
+      }
     >
       {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="space-y-1 max-w-2xl">
-          <div className="flex items-center gap-2">
-            <Mail className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
-            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-              Email Alerts (Third-Party SMTP)
-            </h2>
+      {!embedded && (
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="space-y-1 max-w-2xl">
+            <div className="flex items-center gap-2">
+              <Mail className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
+              <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                Email Alerts (Third-Party SMTP)
+              </h2>
+            </div>
+            <p className="text-xs text-slate-600 dark:text-slate-400">
+              Relay alert emails exclusively through an external SMTP provider (Mailgun, SMTP2GO, Brevo, SendGrid, Amazon SES, or custom relay). VortexMC never sends mail directly.
+            </p>
           </div>
-          <p className="text-xs text-slate-600 dark:text-slate-400">
-            Relay alert emails exclusively through an external SMTP provider (Mailgun, SMTP2GO, Brevo, SendGrid, Amazon SES, or custom relay). VortexMC never sends mail directly.
-          </p>
-        </div>
 
-        <div className="inline-flex items-center gap-2 text-xs font-medium shrink-0">
-          <span
-            className={`w-2 h-2 shrink-0 ${
-              enabled ? 'bg-emerald-500' : 'bg-slate-400 dark:bg-slate-600'
-            }`}
-          />
-          <span
-            className={
-              enabled
-                ? 'text-emerald-600 dark:text-emerald-400'
-                : 'text-slate-600 dark:text-slate-400'
-            }
-          >
-            {enabled ? 'Alerts Enabled' : 'Disabled'}
-          </span>
+          <div className="inline-flex items-center gap-2 text-xs font-medium shrink-0">
+            <span
+              className={`w-2 h-2 shrink-0 ${
+                enabled ? 'bg-emerald-500' : 'bg-slate-400 dark:bg-slate-600'
+              }`}
+            />
+            <span
+              className={
+                enabled
+                  ? 'text-emerald-600 dark:text-emerald-400'
+                  : 'text-slate-600 dark:text-slate-400'
+              }
+            >
+              {enabled ? 'Alerts Enabled' : 'Disabled'}
+            </span>
+          </div>
         </div>
-      </div>
+      )}
 
       {feedback && (
         <div

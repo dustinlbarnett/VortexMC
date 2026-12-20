@@ -483,6 +483,19 @@ export function useVelocitySocket({ enabled, token, onUnauthorized }: UseVelocit
     [requestJson]
   );
 
+  const removeProxyConfig = useCallback(async () => {
+    const res = await requestJson<{ ok: boolean; state?: VelocityDashboardState }>(
+      '/api/proxy/config',
+      {
+        method: 'DELETE',
+      }
+    );
+    if (res.state) {
+      setState(res.state);
+    }
+    return res;
+  }, [requestJson]);
+
   const testServerConnection = useCallback(
     (host: string, port: number) =>
       requestJson<SetupTestResult>('/api/servers/test-connection', {
@@ -1120,6 +1133,7 @@ export function useVelocitySocket({ enabled, token, onUnauthorized }: UseVelocit
     probeNow,
     setMonitoringPaused,
     updateProxyConfig,
+    removeProxyConfig,
     testServerConnection,
     downloadConfigBackup,
     restoreConfigBackup,

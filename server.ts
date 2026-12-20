@@ -146,7 +146,7 @@ async function bootstrap() {
   const hasPrebuiltNodeJar = fsSync.existsSync(PREBUILT_NODE_BRIDGE_JAR_PATH);
   const appVersion = readAppVersionFromPackageJson(
     path.resolve(process.cwd(), 'package.json'),
-    '1.0.0'
+    '1.1.0'
   );
   const latestBridgePluginVersion = appVersion;
   const latestNodeBridgeVersion = appVersion;
@@ -539,7 +539,8 @@ async function bootstrap() {
   }
 
   bridgeManager.attachWebSocketServer(wssBridge, {
-    getExpectedToken: () => persistedConfig?.bridge?.token ?? null,
+    getExpectedToken: () =>
+      engine.isProxyConfigured() ? persistedConfig?.bridge?.token ?? null : null,
     getProxyName: () => engine.getProxyName(),
     onConnectionChanged: () => {
       const bridgeStatus = buildCurrentBridgeStatus();
@@ -898,6 +899,17 @@ async function bootstrap() {
           nodeId,
           status.remotePlugins ?? []
         ).catch(() => undefined);
+      }
+    },
+    onPlayersUpdate: (nodeId, players) => {
+      const messages = engine.applyNodeBridgePlayers(nodeId, players);
+      broadcastAll(messages);
+      if (!bridgeManager.isConnected()) {
+        const backend = persistedConfig?.backends.find((b) => b.id === nodeId);
+        emailAlertService.observeBridgePlayers(
+          engine.getState().players,
+          backend?.name || 'Minecraft Server'
+        );
       }
     },
     onLog: (nodeId, log) => {
@@ -1544,6 +1556,27 @@ async function bootstrap() {
       res.json({ ok: true, config: updated, state: engine.getState() });
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Invalid proxy config' });
+    }
+  });
+
+  app.delete('/api/proxy/config', requireAuth, async (_req, res) => {
+    try {
+      if (!engine.isProxyConfigured()) {
+        res.status(404).json({ error: 'No Velocity proxy is currently configured' });
+        return;
+      }
+
+      bridgeManager.disconnectActive('Velocity proxy removed from VortexMC');
+      const { messages } = engine.removeProxyConfig();
+      persistedConfig =
+        (await updatePersistedProxyAndBackends({ proxy: null })) ?? persistedConfig;
+
+      broadcastAll(messages);
+      res.json({ ok: true, state: engine.getState() });
+    } catch (err) {
+      res
+        .status(500)
+        .json({ error: err instanceof Error ? err.message : 'Failed to remove Velocity proxy' });
     }
   });
 
@@ -2485,7 +2518,24 @@ async function bootstrap() {
         : '';
     const uuid = typeof req.body?.uuid === 'string' ? req.body.uuid.trim() : undefined;
     try {
-      const result = await bridgeManager.callRpc('player.kick', { username, uuid, reason });
+      let result: { ok: boolean; message?: string };
+      if (bridgeManager.isConnected()) {
+        result = await bridgeManager.callRpc('player.kick', { username, uuid, reason });
+      } else {
+        const nodeId = engine.getNodeIdForPlayer(username, uuid);
+        if (!nodeId || !nodeBridgeManager.isConnected(nodeId)) {
+          res.status(409).json({
+            error:
+              'Connect Velocity Bridge or install VortexMCNodeBridge on the player’s server to kick players.',
+          });
+          return;
+        }
+        result = await nodeBridgeManager.callRpc(nodeId, 'player.kick', {
+          username,
+          uuid,
+          reason,
+        });
+      }
       if (!result.ok) {
         res.status(400).json({ error: result.message || `Unable to kick ${username}` });
         return;
@@ -2510,6 +2560,12 @@ async function bootstrap() {
     }
     if (!/^[a-zA-Z0-9_-]{1,32}$/.test(serverName)) {
       res.status(400).json({ error: 'Invalid destination backend server name' });
+      return;
+    }
+    if (!bridgeManager.isConnected()) {
+      res.status(409).json({
+        error: 'Transferring players between servers requires a connected Velocity Management Bridge.',
+      });
       return;
     }
     try {
