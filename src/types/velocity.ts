@@ -8,6 +8,38 @@ export interface LatencyPoint {
   onlinePlayers: number;
 }
 
+export interface ServerMemorySnapshot {
+  usedBytes: number;
+  allocatedBytes: number;
+  maxBytes: number;
+  usedMb: number;
+  allocatedMb: number;
+  maxMb: number;
+  percent: number;
+  timestamp: number;
+}
+
+export interface MemoryPoint {
+  timestamp: number;
+  usedMb: number;
+  allocatedMb: number;
+  maxMb: number;
+}
+
+export interface MemoryHistoryQueryResponse {
+  serverId: string;
+  rangeMinutes: number;
+  points: MemoryPoint[];
+  summary: {
+    avgUsedMb: number;
+    minUsedMb: number;
+    peakUsedMb: number;
+    maxMb: number;
+    avgPercent: number;
+    sampleCount: number;
+  };
+}
+
 export interface ProxyMetrics {
   onlinePlayers: number;
   maxPlayers: number;
@@ -161,6 +193,7 @@ export interface BridgeStatus {
   updateAvailable: boolean;
   remoteServerCount: number;
   remotePlugins: BridgeRemotePlugin[];
+  memory?: ServerMemorySnapshot | null;
 }
 
 export interface NodeBridgeStatus {
@@ -173,6 +206,7 @@ export interface NodeBridgeStatus {
   updateAvailable: boolean;
   tokenMasked: string;
   remotePlugins?: BridgeRemotePlugin[];
+  memory?: ServerMemorySnapshot | null;
 }
 
 export interface SqliteStorageStats {
@@ -475,3 +509,39 @@ export interface EmailTestResult {
   message: string;
   entry?: EmailAlertHistoryEntry;
 }
+
+export interface ServerFileEntry {
+  name: string;
+  path: string;
+  type: 'file' | 'directory';
+  size: number;
+  modifiedAt: number;
+  isSymlink: boolean;
+  protected: boolean;
+}
+
+export interface ServerFileListResponse {
+  path: string;
+  parent: string | null;
+  truncated: boolean;
+  entries: ServerFileEntry[];
+}
+
+export interface ServerFileReadResponse {
+  path: string;
+  name: string;
+  size: number;
+  modifiedAt: number;
+  isBinary: boolean;
+  content: string;
+}
+
+export interface ServerFileSaveResponse {
+  ok: boolean;
+  path: string;
+  name: string;
+  size: number;
+  modifiedAt: number;
+  message?: string;
+}
+

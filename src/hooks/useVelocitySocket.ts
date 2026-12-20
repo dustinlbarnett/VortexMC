@@ -14,6 +14,7 @@ import type {
   LogHistoryQueryResponse,
   LogStorageConfig,
   LogStorageStats,
+  MemoryHistoryQueryResponse,
   NodeBridgeStatus,
   PlayersDelta,
   PluginsDelta,
@@ -1015,6 +1016,16 @@ export function useVelocitySocket({ enabled, token, onUnauthorized }: UseVelocit
     [requestJson]
   );
 
+  const fetchMemoryHistory = useCallback(
+    (serverId: string, rangeMinutes: number) =>
+      requestJson<MemoryHistoryQueryResponse>(
+        `/api/stats/memory?serverId=${encodeURIComponent(serverId)}&rangeMinutes=${encodeURIComponent(
+          String(rangeMinutes)
+        )}`
+      ),
+    [requestJson]
+  );
+
   const fetchSqliteStorageStats = useCallback(
     () => requestJson<SqliteStorageStats>('/api/stats/storage'),
     [requestJson]
@@ -1174,6 +1185,7 @@ export function useVelocitySocket({ enabled, token, onUnauthorized }: UseVelocit
     saveNodeConfigFile,
     restoreNodeConfigFile,
     fetchLatencyHistory,
+    fetchMemoryHistory,
     fetchSqliteStorageStats,
     updateSqliteStorageConfig,
     clearSqliteLatencyHistory,

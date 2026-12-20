@@ -1,6 +1,10 @@
 import crypto from 'node:crypto';
 import { WebSocket, type WebSocketServer } from 'ws';
-import type { BridgeRemotePlugin, BridgeStatus } from '../src/types/velocity.ts';
+import type {
+  BridgeRemotePlugin,
+  BridgeStatus,
+  ServerMemorySnapshot,
+} from '../src/types/velocity.ts';
 import { isBridgePluginOutdated } from './bridgeVersion.ts';
 
 export interface BridgePlayerPayload {
@@ -28,6 +32,42 @@ export interface BridgeSnapshotPayload {
   players?: BridgePlayerPayload[];
   servers?: BridgeServerPayload[];
   plugins?: BridgeRemotePlugin[];
+  memory?: {
+    usedBytes?: unknown;
+    allocatedBytes?: unknown;
+    maxBytes?: unknown;
+  };
+}
+
+function normalizeMemorySnapshot(raw: unknown): ServerMemorySnapshot | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Record<string, unknown>;
+  const usedBytes = Number(obj.usedBytes);
+  const allocatedBytes = Number(obj.allocatedBytes);
+  const maxBytes = Number(obj.maxBytes);
+  if (
+    !Number.isFinite(usedBytes) ||
+    !Number.isFinite(allocatedBytes) ||
+    !Number.isFinite(maxBytes) ||
+    usedBytes < 0 ||
+    allocatedBytes < 0 ||
+    maxBytes <= 0
+  ) {
+    return null;
+  }
+  const safeMax = Math.max(maxBytes, allocatedBytes, usedBytes);
+  const toMb = (bytes: number) => Math.round((bytes / (1024 * 1024)) * 10) / 10;
+  const percent = safeMax > 0 ? Math.min(100, Math.round((usedBytes / safeMax) * 1000) / 10) : 0;
+  return {
+    usedBytes: Math.round(usedBytes),
+    allocatedBytes: Math.round(allocatedBytes),
+    maxBytes: Math.round(safeMax),
+    usedMb: toMb(usedBytes),
+    allocatedMb: toMb(allocatedBytes),
+    maxMb: toMb(safeMax),
+    percent,
+    timestamp: Date.now(),
+  };
 }
 
 export interface BridgeLogPayload {
@@ -73,6 +113,7 @@ export class VelocityBridgeManager {
   private pluginVersion: string | null = null;
   private remoteServerCount = 0;
   private remotePlugins: BridgeRemotePlugin[] = [];
+  private memory: ServerMemorySnapshot | null = null;
   private incompatibleActionDetected = false;
   private pendingRpcs = new Map<string, PendingRpc>();
   private heartbeatTimer: NodeJS.Timeout | null = null;
@@ -111,6 +152,7 @@ export class VelocityBridgeManager {
       updateAvailable: connected ? this.incompatibleActionDetected || outdatedByVersion : false,
       remoteServerCount: connected ? this.remoteServerCount : 0,
       remotePlugins: connected ? [...this.remotePlugins] : [],
+      memory: connected ? this.memory : null,
     };
   }
 
@@ -143,6 +185,7 @@ export class VelocityBridgeManager {
     this.pluginVersion = null;
     this.remoteServerCount = 0;
     this.remotePlugins = [];
+    this.memory = null;
     this.incompatibleActionDetected = false;
 
     for (const [id, pending] of this.pendingRpcs) {
@@ -336,6 +379,11 @@ export class VelocityBridgeManager {
                   this.pluginVersion = selfPlugin.version.slice(0, 32);
                 }
               }
+            }
+            const normalizedMem = normalizeMemorySnapshot(snap.memory);
+            if (normalizedMem) {
+              this.memory = normalizedMem;
+              snap.memory = normalizedMem;
             }
             callbacks.onSnapshot(snap);
             callbacks.onConnectionChanged();

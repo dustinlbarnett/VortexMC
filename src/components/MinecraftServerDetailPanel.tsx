@@ -10,6 +10,7 @@ import {
   Eye,
   EyeOff,
   FileCode2,
+  FolderOpen,
   KeyRound,
   Link2,
   RefreshCw,
@@ -19,20 +20,25 @@ import {
 import type {
   BackendServer,
   LatencyHistoryQueryResponse,
+  MemoryHistoryQueryResponse,
   ServerConfigFilesResponse,
   ServerConfigSaveResult,
   ServerConfigState,
 } from '../types/velocity';
 import { ServerConfigPanel } from './ServerConfigPanel';
 import { ServerLatencyTile } from './ServerLatencyTile';
+import { ServerMemoryTile } from './ServerMemoryTile';
+import { FileManagerPanel } from './FileManagerPanel';
 
-export type MinecraftDetailTab = 'bridge' | 'config';
+export type MinecraftDetailTab = 'bridge' | 'config' | 'files';
 
 interface MinecraftServerDetailPanelProps {
   node: BackendServer;
   activeTab: MinecraftDetailTab;
   onChangeTab: (tab: MinecraftDetailTab) => void;
   onBackToServers: () => void;
+  authToken: string | null;
+  onUnauthorized: () => void;
   nodeBridgeUrl: string;
   hasPrebuiltNodeJar: boolean;
   latestNodeBridgeVersion: string;
@@ -41,6 +47,10 @@ interface MinecraftServerDetailPanelProps {
     serverId: string,
     rangeMinutes: number
   ) => Promise<LatencyHistoryQueryResponse>;
+  onFetchMemoryHistory: (
+    serverId: string,
+    rangeMinutes: number
+  ) => Promise<MemoryHistoryQueryResponse>;
   onPingNode: (id: string) => Promise<unknown>;
   onRemoveNode: (id: string) => Promise<unknown>;
   onRevealNodeToken: (id: string) => Promise<{
@@ -72,11 +82,14 @@ export function MinecraftServerDetailPanel({
   activeTab,
   onChangeTab,
   onBackToServers,
+  authToken,
+  onUnauthorized,
   nodeBridgeUrl,
   hasPrebuiltNodeJar,
   latestNodeBridgeVersion,
   sqliteEnabled,
   onFetchLatencyHistory,
+  onFetchMemoryHistory,
   onPingNode,
   onRemoveNode,
   onRevealNodeToken,
@@ -357,6 +370,19 @@ export function MinecraftServerDetailPanel({
           <FileCode2 className="w-3.5 h-3.5" />
           Config Files
         </button>
+
+        <button
+          type="button"
+          onClick={() => onChangeTab('files')}
+          className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            activeTab === 'files'
+              ? 'border-emerald-600 text-emerald-700 dark:text-emerald-300 bg-white dark:bg-[#111724]'
+              : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+          }`}
+        >
+          <FolderOpen className="w-3.5 h-3.5" />
+          Files
+        </button>
       </div>
 
       {activeTab === 'config' ? (
@@ -369,6 +395,16 @@ export function MinecraftServerDetailPanel({
           onRestoreFile={onRestoreNodeConfigFile}
           onOpenNodeBridgeSetup={() => onChangeTab('bridge')}
           onBackToServers={onBackToServers}
+        />
+      ) : activeTab === 'files' ? (
+        <FileManagerPanel
+          baseApiPath={`/api/nodes/${encodeURIComponent(node.id)}/files`}
+          authToken={authToken}
+          onUnauthorized={onUnauthorized}
+          connected={nodeBridgeConnected}
+          serverLabel={node.name}
+          pluginName="vortexmc-server"
+          onOpenPluginSetup={() => onChangeTab('bridge')}
         />
       ) : (
         <div className="space-y-6 max-w-4xl">
@@ -413,6 +449,16 @@ export function MinecraftServerDetailPanel({
             isOffline={node.status === 'offline'}
             sqliteEnabled={sqliteEnabled}
             onFetchLatencyHistory={onFetchLatencyHistory}
+          />
+
+          <ServerMemoryTile
+            serverId={node.id}
+            serverLabel={node.name}
+            pluginName="vortexmc-server"
+            connected={nodeBridgeConnected}
+            currentMemory={node.nodeBridge?.memory ?? null}
+            sqliteEnabled={sqliteEnabled}
+            onFetchMemoryHistory={onFetchMemoryHistory}
           />
 
           {/* vortexmc-server Pairing & Token Panel */}

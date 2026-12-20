@@ -30,19 +30,25 @@ import java.net.http.HttpClient;
 import java.net.http.WebSocket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.security.MessageDigest;
 import java.time.Duration;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Stream;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -55,6 +61,12 @@ public final class VortexMCNodeBridgePlugin extends JavaPlugin implements Listen
     private static final String APPENDER_NAME = "VortexMCNodeBridgeAppender";
     private static final int MAX_BUFFERED_LOGS = 120;
     private static final int MAX_CONFIG_BYTES = 512 * 1024;
+    private static final int MAX_FILE_EDIT_BYTES = 1024 * 1024;
+    private static final int MAX_FILE_TRANSFER_BYTES = 8 * 1024 * 1024;
+    private static final int MAX_FILE_LIST_ENTRIES = 500;
+    private static final int MAX_DELETE_ENTRIES = 1000;
+    private static final String PROTECTED_DATA_DIR = "plugins/vortexmc-server";
+    private static final String PROTECTED_CONFIG_PATH = "plugins/vortexmc-server/config.yml";
 
     private record ConfigFileSpec(
         String path,
@@ -340,6 +352,7 @@ public final class VortexMCNodeBridgePlugin extends JavaPlugin implements Listen
             payload.addProperty("maxPlayers", Bukkit.getMaxPlayers());
             payload.add("plugins", collectPluginsJson());
             payload.add("players", collectPlayersJson());
+            payload.add("memory", collectMemoryJson());
 
             JsonObject wrapper = new JsonObject();
             wrapper.addProperty("type", "node:heartbeat");
@@ -347,6 +360,21 @@ public final class VortexMCNodeBridgePlugin extends JavaPlugin implements Listen
             sendJson(wrapper);
         } catch (Throwable ignored) {
         }
+    }
+
+    private JsonObject collectMemoryJson() {
+        Runtime rt = Runtime.getRuntime();
+        long allocated = Math.max(0L, rt.totalMemory());
+        long free = Math.max(0L, rt.freeMemory());
+        long used = Math.max(0L, allocated - free);
+        long rawMax = rt.maxMemory();
+        long max = (rawMax > 0L && rawMax < Long.MAX_VALUE) ? rawMax : allocated;
+
+        JsonObject mem = new JsonObject();
+        mem.addProperty("usedBytes", used);
+        mem.addProperty("allocatedBytes", allocated);
+        mem.addProperty("maxBytes", Math.max(max, used));
+        return mem;
     }
 
     private void sendPlayersUpdateSafe() {
@@ -600,11 +628,477 @@ public final class VortexMCNodeBridgePlugin extends JavaPlugin implements Listen
                     }), 250, TimeUnit.MILLISECONDS);
                 }
 
+                case "file.list" -> handleFileList(id, params);
+                case "file.read" -> handleFileRead(id, params);
+                case "file.write" -> handleFileWrite(id, params);
+                case "file.download" -> handleFileDownload(id, params);
+                case "file.upload" -> handleFileUpload(id, params);
+                case "file.mkdir" -> handleFileMkdir(id, params);
+                case "file.rename" -> handleFileRename(id, params);
+                case "file.delete" -> handleFileDelete(id, params);
+
                 default -> sendRpcResult(id, false, "Unsupported node bridge action: " + action);
             }
         } catch (Exception ex) {
             sendRpcResult(id, false, ex.getMessage() != null ? ex.getMessage() : "Node bridge action failed");
         }
+    }
+
+    private void handleFileList(String id, JsonObject params) throws IOException {
+        String relPath = normalizeRelativeFilePath(
+            params.has("path") && params.get("path").isJsonPrimitive() ? params.get("path").getAsString() : "",
+            true
+        );
+        Path realRoot = serverRoot.toRealPath();
+        Path dir = resolveConfinedFilePath(realRoot, relPath, true);
+        if (!Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS)) {
+            sendRpcResult(id, false, "Requested path is not a directory");
+            return;
+        }
+        List<JsonObject> dirs = new ArrayList<>();
+        List<JsonObject> files = new ArrayList<>();
+        boolean truncated = false;
+        try (Stream<Path> stream = Files.list(dir)) {
+            List<Path> children = new ArrayList<>();
+            stream.forEach(children::add);
+            for (Path child : children) {
+                if (dirs.size() + files.size() >= MAX_FILE_LIST_ENTRIES) {
+                    truncated = true;
+                    break;
+                }
+                String name = child.getFileName().toString();
+                String childRel = relPath.isEmpty() ? name : relPath + "/" + name;
+                BasicFileAttributes attrs;
+                try {
+                    attrs = Files.readAttributes(child, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+                } catch (IOException ignored) {
+                    continue;
+                }
+                boolean isDir = attrs.isDirectory();
+                boolean isSymlink = attrs.isSymbolicLink();
+                JsonObject item = new JsonObject();
+                item.addProperty("name", name);
+                item.addProperty("path", childRel);
+                item.addProperty("type", isDir ? "directory" : "file");
+                item.addProperty("size", isDir ? 0L : attrs.size());
+                item.addProperty("modifiedAt", attrs.lastModifiedTime().toMillis());
+                item.addProperty("isSymlink", isSymlink);
+                item.addProperty("protected", isProtectedFile(childRel));
+                if (isDir) {
+                    dirs.add(item);
+                } else {
+                    files.add(item);
+                }
+            }
+        }
+        Comparator<JsonObject> byName = Comparator.comparing(
+            o -> o.get("name").getAsString().toLowerCase(Locale.ROOT)
+        );
+        dirs.sort(byName);
+        files.sort(byName);
+        JsonArray entries = new JsonArray();
+        for (JsonObject d : dirs) entries.add(d);
+        for (JsonObject f : files) entries.add(f);
+
+        String parent = null;
+        if (!relPath.isEmpty()) {
+            int slash = relPath.lastIndexOf('/');
+            parent = slash >= 0 ? relPath.substring(0, slash) : "";
+        }
+        JsonObject data = new JsonObject();
+        data.addProperty("path", relPath);
+        if (parent != null) {
+            data.addProperty("parent", parent);
+        } else {
+            data.add("parent", com.google.gson.JsonNull.INSTANCE);
+        }
+        data.addProperty("truncated", truncated);
+        data.add("entries", entries);
+        sendRpcResult(id, true, "Listed directory", data);
+    }
+
+    private void handleFileRead(String id, JsonObject params) throws IOException {
+        String relPath = normalizeRelativeFilePath(
+            params.has("path") && params.get("path").isJsonPrimitive() ? params.get("path").getAsString() : "",
+            false
+        );
+        if (isProtectedConfigFile(relPath)) {
+            sendRpcResult(id, false, "Access to " + relPath + " is protected");
+            return;
+        }
+        Path realRoot = serverRoot.toRealPath();
+        Path target = resolveConfinedFilePath(realRoot, relPath, true);
+        if (!Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)) {
+            sendRpcResult(id, false, "Requested path is not a regular file");
+            return;
+        }
+        long size = Files.size(target);
+        if (size > MAX_FILE_EDIT_BYTES) {
+            sendRpcResult(id, false, "File exceeds 1 MB in-browser editor limit. Use Download instead.");
+            return;
+        }
+        byte[] raw = Files.readAllBytes(target);
+        boolean isBinary = hasBinaryBytes(raw);
+        JsonObject data = new JsonObject();
+        data.addProperty("path", relPath);
+        data.addProperty("name", target.getFileName().toString());
+        data.addProperty("size", raw.length);
+        data.addProperty("modifiedAt", Files.getLastModifiedTime(target, LinkOption.NOFOLLOW_LINKS).toMillis());
+        data.addProperty("isBinary", isBinary);
+        data.addProperty("content", isBinary ? "" : new String(raw, StandardCharsets.UTF_8));
+        sendRpcResult(id, true, isBinary ? "Binary file detected" : "Loaded file", data);
+    }
+
+    private void handleFileWrite(String id, JsonObject params) throws IOException {
+        String relPath = normalizeRelativeFilePath(
+            params.has("path") && params.get("path").isJsonPrimitive() ? params.get("path").getAsString() : "",
+            false
+        );
+        if (isProtectedConfigFile(relPath)) {
+            sendRpcResult(id, false, "Modifying " + relPath + " is protected");
+            return;
+        }
+        if (!params.has("content") || !params.get("content").isJsonPrimitive()) {
+            sendRpcResult(id, false, "File content is required");
+            return;
+        }
+        String content = params.get("content").getAsString();
+        if (content.indexOf('\0') >= 0) {
+            sendRpcResult(id, false, "File content contains invalid null bytes");
+            return;
+        }
+        byte[] encoded = content.getBytes(StandardCharsets.UTF_8);
+        if (encoded.length > MAX_FILE_EDIT_BYTES) {
+            sendRpcResult(id, false, "File content exceeds 1 MB limit");
+            return;
+        }
+        Path realRoot = serverRoot.toRealPath();
+        Path target = resolveConfinedFilePath(realRoot, relPath, false);
+        if (Files.isDirectory(target, LinkOption.NOFOLLOW_LINKS)) {
+            sendRpcResult(id, false, "Cannot overwrite a directory");
+            return;
+        }
+        Path parent = target.getParent();
+        if (parent != null && !Files.exists(parent, LinkOption.NOFOLLOW_LINKS)) {
+            Files.createDirectories(parent);
+            if (!parent.toRealPath().startsWith(realRoot)) {
+                throw new SecurityException("Target directory escapes server root");
+            }
+        }
+        Path tmp = target.resolveSibling(target.getFileName().toString() + ".vm.tmp-" + UUID.randomUUID()).normalize();
+        if (!tmp.startsWith(realRoot)) {
+            throw new SecurityException("Temporary file escapes server root");
+        }
+        Files.write(tmp, encoded);
+        Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
+
+        JsonObject data = new JsonObject();
+        data.addProperty("path", relPath);
+        data.addProperty("name", target.getFileName().toString());
+        data.addProperty("size", encoded.length);
+        data.addProperty("modifiedAt", Files.getLastModifiedTime(target, LinkOption.NOFOLLOW_LINKS).toMillis());
+        sendRpcResult(id, true, "Saved " + relPath, data);
+    }
+
+    private void handleFileDownload(String id, JsonObject params) throws IOException {
+        String relPath = normalizeRelativeFilePath(
+            params.has("path") && params.get("path").isJsonPrimitive() ? params.get("path").getAsString() : "",
+            false
+        );
+        if (isProtectedConfigFile(relPath)) {
+            sendRpcResult(id, false, "Downloading " + relPath + " is protected");
+            return;
+        }
+        Path realRoot = serverRoot.toRealPath();
+        Path target = resolveConfinedFilePath(realRoot, relPath, true);
+        if (!Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)) {
+            sendRpcResult(id, false, "Requested path is not a regular file");
+            return;
+        }
+        long size = Files.size(target);
+        if (size > MAX_FILE_TRANSFER_BYTES) {
+            sendRpcResult(id, false, "File exceeds 8 MB download limit");
+            return;
+        }
+        byte[] bytes = Files.readAllBytes(target);
+        JsonObject data = new JsonObject();
+        data.addProperty("path", relPath);
+        data.addProperty("name", target.getFileName().toString());
+        data.addProperty("size", bytes.length);
+        data.addProperty("contentBase64", Base64.getEncoder().encodeToString(bytes));
+        sendRpcResult(id, true, "Prepared download", data);
+    }
+
+    private void handleFileUpload(String id, JsonObject params) throws IOException {
+        String dirRel = normalizeRelativeFilePath(
+            params.has("dir") && params.get("dir").isJsonPrimitive() ? params.get("dir").getAsString() : "",
+            true
+        );
+        String rawName = params.has("name") && params.get("name").isJsonPrimitive() ? params.get("name").getAsString().trim() : "";
+        String fileName = sanitizeSingleFileName(rawName);
+        String relPath = dirRel.isEmpty() ? fileName : dirRel + "/" + fileName;
+        if (isProtectedConfigFile(relPath)) {
+            sendRpcResult(id, false, "Uploading over " + relPath + " is protected");
+            return;
+        }
+        if (!params.has("contentBase64") || !params.get("contentBase64").isJsonPrimitive()) {
+            sendRpcResult(id, false, "Uploaded file data is required");
+            return;
+        }
+        byte[] bytes = Base64.getDecoder().decode(params.get("contentBase64").getAsString());
+        if (bytes.length > MAX_FILE_TRANSFER_BYTES) {
+            sendRpcResult(id, false, "Uploaded file exceeds 8 MB limit");
+            return;
+        }
+        Path realRoot = serverRoot.toRealPath();
+        Path dir = resolveConfinedFilePath(realRoot, dirRel, true);
+        if (!Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS)) {
+            sendRpcResult(id, false, "Destination directory does not exist");
+            return;
+        }
+        Path target = resolveConfinedFilePath(realRoot, relPath, false);
+        if (Files.isDirectory(target, LinkOption.NOFOLLOW_LINKS)) {
+            sendRpcResult(id, false, "Cannot overwrite a directory");
+            return;
+        }
+        Path tmp = target.resolveSibling(fileName + ".vm.tmp-" + UUID.randomUUID()).normalize();
+        if (!tmp.startsWith(realRoot)) {
+            throw new SecurityException("Temporary upload path escapes server root");
+        }
+        Files.write(tmp, bytes);
+        Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
+
+        JsonObject data = new JsonObject();
+        data.addProperty("path", relPath);
+        data.addProperty("name", fileName);
+        data.addProperty("size", bytes.length);
+        data.addProperty("modifiedAt", Files.getLastModifiedTime(target, LinkOption.NOFOLLOW_LINKS).toMillis());
+        sendRpcResult(id, true, "Uploaded " + relPath, data);
+    }
+
+    private void handleFileMkdir(String id, JsonObject params) throws IOException {
+        String relPath = normalizeRelativeFilePath(
+            params.has("path") && params.get("path").isJsonPrimitive() ? params.get("path").getAsString() : "",
+            false
+        );
+        Path realRoot = serverRoot.toRealPath();
+        Path target = resolveConfinedFilePath(realRoot, relPath, false);
+        if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
+            sendRpcResult(id, false, "A file or folder already exists at " + relPath);
+            return;
+        }
+        Files.createDirectories(target);
+        if (!target.toRealPath().startsWith(realRoot)) {
+            throw new SecurityException("Created directory escapes server root");
+        }
+        JsonObject data = new JsonObject();
+        data.addProperty("path", relPath);
+        data.addProperty("name", target.getFileName().toString());
+        data.addProperty("modifiedAt", Files.getLastModifiedTime(target, LinkOption.NOFOLLOW_LINKS).toMillis());
+        sendRpcResult(id, true, "Created folder " + relPath, data);
+    }
+
+    private void handleFileRename(String id, JsonObject params) throws IOException {
+        String fromRel = normalizeRelativeFilePath(
+            params.has("from") && params.get("from").isJsonPrimitive() ? params.get("from").getAsString() : "",
+            false
+        );
+        String toRel = normalizeRelativeFilePath(
+            params.has("to") && params.get("to").isJsonPrimitive() ? params.get("to").getAsString() : "",
+            false
+        );
+        if (isProtectedFile(fromRel) || isProtectedFile(toRel)) {
+            sendRpcResult(id, false, "Renaming protected plugin files is not allowed");
+            return;
+        }
+        if (fromRel.equals(toRel)) {
+            JsonObject data = new JsonObject();
+            data.addProperty("from", fromRel);
+            data.addProperty("to", toRel);
+            sendRpcResult(id, true, "Path unchanged", data);
+            return;
+        }
+        Path realRoot = serverRoot.toRealPath();
+        Path src = resolveConfinedFilePath(realRoot, fromRel, true);
+        Path dst = resolveConfinedFilePath(realRoot, toRel, false);
+        if (Files.exists(dst, LinkOption.NOFOLLOW_LINKS)) {
+            sendRpcResult(id, false, "Destination already exists: " + toRel);
+            return;
+        }
+        Path dstParent = dst.getParent();
+        if (dstParent != null && !Files.exists(dstParent, LinkOption.NOFOLLOW_LINKS)) {
+            sendRpcResult(id, false, "Destination parent folder does not exist");
+            return;
+        }
+        Files.move(src, dst);
+        JsonObject data = new JsonObject();
+        data.addProperty("from", fromRel);
+        data.addProperty("to", toRel);
+        sendRpcResult(id, true, "Renamed to " + toRel, data);
+    }
+
+    private void handleFileDelete(String id, JsonObject params) throws IOException {
+        String relPath = normalizeRelativeFilePath(
+            params.has("path") && params.get("path").isJsonPrimitive() ? params.get("path").getAsString() : "",
+            false
+        );
+        boolean recursive = params.has("recursive") && params.get("recursive").isJsonPrimitive() && params.get("recursive").getAsBoolean();
+        if (isProtectedFile(relPath)) {
+            sendRpcResult(id, false, "Deleting protected plugin files or folders is not allowed");
+            return;
+        }
+        Path realRoot = serverRoot.toRealPath();
+        Path target = resolveConfinedFilePath(realRoot, relPath, true);
+        if (Files.isDirectory(target, LinkOption.NOFOLLOW_LINKS) && !recursive) {
+            try (Stream<Path> stream = Files.list(target)) {
+                if (stream.findAny().isPresent()) {
+                    sendRpcResult(id, false, "Folder is not empty");
+                    return;
+                }
+            }
+        }
+        int[] count = new int[]{0};
+        deleteConfinedTree(target, realRoot, count, recursive);
+        JsonObject data = new JsonObject();
+        data.addProperty("path", relPath);
+        data.addProperty("deletedCount", count[0]);
+        sendRpcResult(id, true, "Deleted " + relPath, data);
+    }
+
+    private void deleteConfinedTree(Path target, Path realRoot, int[] count, boolean recursive) throws IOException {
+        if (!target.startsWith(realRoot) || target.equals(realRoot)) {
+            throw new SecurityException("Delete path escapes server root");
+        }
+        if (Files.isSymbolicLink(target)) {
+            throw new SecurityException("Refusing to delete symbolic link");
+        }
+        if (count[0] >= MAX_DELETE_ENTRIES) {
+            throw new IllegalStateException("Delete limit exceeded (" + MAX_DELETE_ENTRIES + " items)");
+        }
+        if (recursive && Files.isDirectory(target, LinkOption.NOFOLLOW_LINKS)) {
+            List<Path> children = new ArrayList<>();
+            try (Stream<Path> stream = Files.list(target)) {
+                stream.forEach(children::add);
+            }
+            for (Path child : children) {
+                deleteConfinedTree(child, realRoot, count, true);
+            }
+        }
+        Files.delete(target);
+        count[0]++;
+    }
+
+    private static String normalizeRelativeFilePath(String raw, boolean allowEmpty) {
+        if (raw == null) {
+            if (allowEmpty) return "";
+            throw new IllegalArgumentException("Path is required");
+        }
+        String cleaned = raw.replace('\\', '/').trim();
+        if (cleaned.indexOf('\0') >= 0) {
+            throw new IllegalArgumentException("Path contains invalid characters");
+        }
+        for (int i = 0; i < cleaned.length(); i++) {
+            if (cleaned.charAt(i) < 0x20) {
+                throw new IllegalArgumentException("Path contains control characters");
+            }
+        }
+        while (cleaned.startsWith("/")) {
+            cleaned = cleaned.substring(1);
+        }
+        while (cleaned.endsWith("/")) {
+            cleaned = cleaned.substring(0, cleaned.length() - 1);
+        }
+        if (cleaned.isEmpty()) {
+            if (allowEmpty) return "";
+            throw new IllegalArgumentException("Path is required");
+        }
+        if (cleaned.length() > 512 || cleaned.contains(":")) {
+            throw new IllegalArgumentException("Invalid path");
+        }
+        String[] parts = cleaned.split("/");
+        List<String> valid = new ArrayList<>(parts.length);
+        for (String part : parts) {
+            if (part.isEmpty() || ".".equals(part) || "..".equals(part)) {
+                throw new IllegalArgumentException("Invalid path segment");
+            }
+            if (part.length() > 255) {
+                throw new IllegalArgumentException("Filename is too long");
+            }
+            valid.add(part);
+        }
+        return String.join("/", valid);
+    }
+
+    private static String sanitizeSingleFileName(String raw) {
+        if (raw == null || raw.isEmpty() || raw.length() > 255) {
+            throw new IllegalArgumentException("Invalid filename");
+        }
+        if (raw.contains("/") || raw.contains("\\") || raw.contains(":") || raw.indexOf('\0') >= 0) {
+            throw new IllegalArgumentException("Invalid filename");
+        }
+        if (".".equals(raw) || "..".equals(raw)) {
+            throw new IllegalArgumentException("Invalid filename");
+        }
+        for (int i = 0; i < raw.length(); i++) {
+            if (raw.charAt(i) < 0x20) {
+                throw new IllegalArgumentException("Filename contains control characters");
+            }
+        }
+        return raw;
+    }
+
+    private static boolean isProtectedConfigFile(String relPath) {
+        String lower = relPath.toLowerCase(Locale.ROOT);
+        return lower.equals(PROTECTED_CONFIG_PATH) || lower.startsWith(PROTECTED_CONFIG_PATH + ".vm.tmp");
+    }
+
+    private static boolean isProtectedFile(String relPath) {
+        String lower = relPath.toLowerCase(Locale.ROOT);
+        return lower.equals("plugins")
+            || lower.equals(PROTECTED_DATA_DIR)
+            || lower.startsWith(PROTECTED_DATA_DIR + "/");
+    }
+
+    private static boolean hasBinaryBytes(byte[] raw) {
+        int limit = Math.min(raw.length, 8192);
+        for (int i = 0; i < limit; i++) {
+            if (raw[i] == 0) return true;
+        }
+        return false;
+    }
+
+    private Path resolveConfinedFilePath(Path realRoot, String relPath, boolean mustExist) throws IOException {
+        Path candidate = relPath.isEmpty() ? realRoot : realRoot.resolve(relPath).normalize();
+        if (!candidate.equals(realRoot) && !candidate.startsWith(realRoot)) {
+            throw new SecurityException("Path escapes server root");
+        }
+        if (!relPath.isEmpty()) {
+            Path walk = realRoot;
+            for (String segment : relPath.split("/")) {
+                walk = walk.resolve(segment);
+                if (Files.exists(walk, LinkOption.NOFOLLOW_LINKS) && Files.isSymbolicLink(walk)) {
+                    throw new SecurityException("Symbolic links are not permitted");
+                }
+            }
+        }
+        if (mustExist) {
+            if (!Files.exists(candidate, LinkOption.NOFOLLOW_LINKS)) {
+                throw new IllegalArgumentException("File or folder not found: " + (relPath.isEmpty() ? "/" : relPath));
+            }
+            Path realTarget = candidate.toRealPath();
+            if (!realTarget.equals(realRoot) && !realTarget.startsWith(realRoot)) {
+                throw new SecurityException("Resolved path escapes server root");
+            }
+            return realTarget;
+        }
+        Path ancestor = candidate.getParent();
+        while (ancestor != null && !Files.exists(ancestor, LinkOption.NOFOLLOW_LINKS)) {
+            ancestor = ancestor.getParent();
+        }
+        if (ancestor == null || !ancestor.toRealPath().startsWith(realRoot)) {
+            throw new SecurityException("Parent path escapes server root");
+        }
+        return candidate;
     }
 
     private JsonArray collectPluginsJson() {

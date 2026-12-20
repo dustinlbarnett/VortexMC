@@ -17,6 +17,7 @@ import type {
   BridgeStatus,
   LatencyHistoryQueryResponse,
   LatencyPoint,
+  MemoryHistoryQueryResponse,
   ProxyConfig,
   ProxyMetrics,
   ProxyStatus,
@@ -38,6 +39,8 @@ import {
 import { TruncatedText } from './TruncatedText';
 
 interface BackendNodesPanelProps {
+  authToken: string | null;
+  onUnauthorized: () => void;
   proxyConfigured: boolean;
   proxyConfig: ProxyConfig;
   proxyStatus: ProxyStatus;
@@ -51,6 +54,10 @@ interface BackendNodesPanelProps {
     serverId: string,
     rangeMinutes: number
   ) => Promise<LatencyHistoryQueryResponse>;
+  onFetchMemoryHistory: (
+    serverId: string,
+    rangeMinutes: number
+  ) => Promise<MemoryHistoryQueryResponse>;
   bridge: BridgeStatus;
   backends: BackendServer[];
   nodeBridgeUrl: string;
@@ -113,6 +120,8 @@ interface BackendNodesPanelProps {
 }
 
 export function BackendNodesPanel({
+  authToken,
+  onUnauthorized,
   proxyConfigured,
   proxyConfig,
   proxyStatus,
@@ -123,6 +132,7 @@ export function BackendNodesPanel({
   proxyLatencyHistory,
   sqliteEnabled,
   onFetchLatencyHistory,
+  onFetchMemoryHistory,
   bridge,
   backends,
   nodeBridgeUrl,
@@ -205,6 +215,8 @@ export function BackendNodesPanel({
         activeTab={velocityDetailTab}
         onChangeTab={(tab) => onSetVelocityDetailTab(tab)}
         onBackToServers={() => onSetVelocityDetailTab(null)}
+        authToken={authToken}
+        onUnauthorized={onUnauthorized}
         config={proxyConfig}
         status={proxyStatus}
         metrics={proxyMetrics}
@@ -214,6 +226,7 @@ export function BackendNodesPanel({
         latencyHistory={proxyLatencyHistory}
         sqliteEnabled={sqliteEnabled}
         onFetchLatencyHistory={onFetchLatencyHistory}
+        onFetchMemoryHistory={onFetchMemoryHistory}
         bridge={bridge}
         onUpdateConfig={onUpdateProxyConfig}
         onRemoveProxy={onRemoveProxy}
@@ -238,11 +251,14 @@ export function BackendNodesPanel({
         activeTab={selectedNodeView.tab}
         onChangeTab={(tab) => onSetSelectedNodeView({ nodeId: selectedNode.id, tab })}
         onBackToServers={() => onSetSelectedNodeView(null)}
+        authToken={authToken}
+        onUnauthorized={onUnauthorized}
         nodeBridgeUrl={nodeBridgeUrl}
         hasPrebuiltNodeJar={hasPrebuiltNodeJar}
         latestNodeBridgeVersion={latestNodeBridgeVersion}
         sqliteEnabled={sqliteEnabled}
         onFetchLatencyHistory={onFetchLatencyHistory}
+        onFetchMemoryHistory={onFetchMemoryHistory}
         onPingNode={onPingNode}
         onRemoveNode={onRemoveNode}
         onRevealNodeToken={onRevealNodeToken}
@@ -602,7 +618,7 @@ export function BackendNodesPanel({
                   <th className="py-3 px-3 font-medium">Type</th>
                   <th className="py-3 px-3 font-medium">Endpoint</th>
                   <th className="py-3 px-3 font-medium">Status</th>
-                  <th className="py-3 px-3 font-medium">Bridge</th>
+                  <th className="py-3 px-3 font-medium">VortexMC Plugin</th>
                   <th className="py-3 px-3 font-medium text-right">Players</th>
                   <th className="py-3 px-3 font-medium text-right">Latency</th>
                   <th className="py-3 px-5 font-medium text-right">Actions</th>
@@ -654,32 +670,27 @@ export function BackendNodesPanel({
                       </span>
                     </td>
                     <td className="py-3.5 px-3">
-                      <div
-                        className={`text-xs font-medium ${
-                          bridge.connected
-                            ? 'text-emerald-600 dark:text-emerald-400'
-                            : 'text-amber-600 dark:text-amber-400'
-                        }`}
-                      >
-                        {bridge.connected ? 'Bridge Online' : 'Awaiting Bridge'}
-                      </div>
                       {bridge.connected && bridge.updateAvailable ? (
                         <button
                           type="button"
                           onClick={() => onSetVelocityDetailTab('bridge')}
-                          className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-600 dark:text-amber-400 hover:underline font-mono tabular-nums mt-0.5 whitespace-nowrap cursor-pointer"
+                          className="inline-flex items-center gap-1 text-xs font-medium text-amber-600 dark:text-amber-400 hover:underline font-mono tabular-nums whitespace-nowrap cursor-pointer"
                         >
-                          <ArrowUpCircle className="w-3 h-3 shrink-0" />
+                          <ArrowUpCircle className="w-3.5 h-3.5 shrink-0" />
                           <span>
-                            Plugin v{bridge.pluginVersion ?? '?'} → v{bridge.latestPluginVersion}
+                            v{bridge.pluginVersion ?? '?'} → v{bridge.latestPluginVersion}
                           </span>
                         </button>
                       ) : bridge.connected && bridge.pluginVersion ? (
-                        <div className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400 font-mono tabular-nums mt-0.5 whitespace-nowrap">
-                          <CheckCircle2 className="w-3 h-3 shrink-0" />
-                          <span>Plugin v{bridge.pluginVersion} · Up to date</span>
+                        <div className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400 font-mono tabular-nums whitespace-nowrap">
+                          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                          <span>v{bridge.pluginVersion} · Up to date</span>
                         </div>
-                      ) : null}
+                      ) : (
+                        <span className="text-xs text-amber-600 dark:text-amber-400 whitespace-nowrap">
+                          {bridge.connected ? 'Connected' : 'Not connected'}
+                        </span>
+                      )}
                     </td>
                     <td className="py-3.5 px-3 text-right font-mono tabular-nums text-slate-800 dark:text-slate-200 whitespace-nowrap">
                       {proxyMetrics.onlinePlayers} / {proxyMetrics.maxPlayers}
@@ -794,35 +805,30 @@ export function BackendNodesPanel({
                         </span>
                       </td>
                       <td className="py-3.5 px-3">
-                        <div
-                          className={`text-xs font-medium ${
-                            nodeBridgeConnected
-                              ? 'text-emerald-600 dark:text-emerald-400'
-                              : 'text-slate-500 dark:text-slate-400'
-                          }`}
-                        >
-                          {nodeBridgeConnected ? 'Streaming Live' : 'Awaiting Node'}
-                        </div>
                         {nodeBridgeConnected && node.nodeBridge?.updateAvailable ? (
                           <button
                             type="button"
                             onClick={() =>
                               onSetSelectedNodeView({ nodeId: node.id, tab: 'bridge' })
                             }
-                            className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-600 dark:text-amber-400 hover:underline font-mono tabular-nums mt-0.5 whitespace-nowrap cursor-pointer"
+                            className="inline-flex items-center gap-1 text-xs font-medium text-amber-600 dark:text-amber-400 hover:underline font-mono tabular-nums whitespace-nowrap cursor-pointer"
                           >
-                            <ArrowUpCircle className="w-3 h-3 shrink-0" />
+                            <ArrowUpCircle className="w-3.5 h-3.5 shrink-0" />
                             <span>
                               v{node.nodeBridge.pluginVersion ?? '?'} → v
                               {node.nodeBridge.latestPluginVersion}
                             </span>
                           </button>
                         ) : nodeBridgeConnected && node.nodeBridge?.pluginVersion ? (
-                          <div className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400 font-mono tabular-nums mt-0.5 whitespace-nowrap">
-                            <CheckCircle2 className="w-3 h-3 shrink-0" />
+                          <div className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400 font-mono tabular-nums whitespace-nowrap">
+                            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                             <span>v{node.nodeBridge.pluginVersion} · Up to date</span>
                           </div>
-                        ) : null}
+                        ) : (
+                          <span className="text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                            {nodeBridgeConnected ? 'Connected' : 'Not connected'}
+                          </span>
+                        )}
                       </td>
                       <td className="py-3.5 px-3 text-right font-mono tabular-nums text-slate-800 dark:text-slate-200 whitespace-nowrap">
                         {node.onlinePlayers} / {node.maxPlayers}

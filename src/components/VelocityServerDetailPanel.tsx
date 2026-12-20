@@ -10,6 +10,7 @@ import {
   Eye,
   EyeOff,
   FileCode2,
+  FolderOpen,
   KeyRound,
   Link2,
   Pause,
@@ -24,6 +25,7 @@ import type {
   BridgeStatus,
   LatencyHistoryQueryResponse,
   LatencyPoint,
+  MemoryHistoryQueryResponse,
   ProxyConfig,
   ProxyMetrics,
   ProxyStatus,
@@ -32,13 +34,17 @@ import type {
 } from '../types/velocity';
 import { VelocityTomlPanel } from './VelocityTomlPanel';
 import { ServerLatencyTile } from './ServerLatencyTile';
+import { ServerMemoryTile } from './ServerMemoryTile';
+import { FileManagerPanel } from './FileManagerPanel';
 
-export type VelocityDetailTab = 'bridge' | 'toml';
+export type VelocityDetailTab = 'bridge' | 'toml' | 'files';
 
 interface VelocityServerDetailPanelProps {
   activeTab: VelocityDetailTab;
   onChangeTab: (tab: VelocityDetailTab) => void;
   onBackToServers: () => void;
+  authToken: string | null;
+  onUnauthorized: () => void;
   config: ProxyConfig;
   status: ProxyStatus;
   metrics: ProxyMetrics;
@@ -51,6 +57,10 @@ interface VelocityServerDetailPanelProps {
     serverId: string,
     rangeMinutes: number
   ) => Promise<LatencyHistoryQueryResponse>;
+  onFetchMemoryHistory: (
+    serverId: string,
+    rangeMinutes: number
+  ) => Promise<MemoryHistoryQueryResponse>;
   bridge: BridgeStatus;
   onUpdateConfig: (patch: Partial<ProxyConfig>) => Promise<unknown>;
   onRemoveProxy: () => Promise<unknown>;
@@ -86,6 +96,8 @@ export function VelocityServerDetailPanel({
   activeTab,
   onChangeTab,
   onBackToServers,
+  authToken,
+  onUnauthorized,
   config,
   status,
   metrics,
@@ -95,6 +107,7 @@ export function VelocityServerDetailPanel({
   latencyHistory,
   sqliteEnabled,
   onFetchLatencyHistory,
+  onFetchMemoryHistory,
   bridge,
   onUpdateConfig,
   onRemoveProxy,
@@ -529,6 +542,19 @@ export function VelocityServerDetailPanel({
           <FileCode2 className="w-3.5 h-3.5" />
           <span className="font-mono">velocity.toml</span>
         </button>
+
+        <button
+          type="button"
+          onClick={() => onChangeTab('files')}
+          className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            activeTab === 'files'
+              ? 'border-emerald-600 text-emerald-700 dark:text-emerald-300 bg-white dark:bg-[#111724]'
+              : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+          }`}
+        >
+          <FolderOpen className="w-3.5 h-3.5" />
+          Files
+        </button>
       </div>
 
       {activeTab === 'toml' ? (
@@ -541,6 +567,16 @@ export function VelocityServerDetailPanel({
           onRestoreToml={onRestoreToml}
           onNavigateToBridge={() => onChangeTab('bridge')}
           onBackToServers={onBackToServers}
+        />
+      ) : activeTab === 'files' ? (
+        <FileManagerPanel
+          baseApiPath="/api/proxy/files"
+          authToken={authToken}
+          onUnauthorized={onUnauthorized}
+          connected={bridge.connected}
+          serverLabel={config.name}
+          pluginName="vortexmc-proxy"
+          onOpenPluginSetup={() => onChangeTab('bridge')}
         />
       ) : (
         <div className="space-y-6 max-w-4xl">
@@ -566,6 +602,16 @@ export function VelocityServerDetailPanel({
             isPaused={status === 'paused'}
             sqliteEnabled={sqliteEnabled}
             onFetchLatencyHistory={onFetchLatencyHistory}
+          />
+
+          <ServerMemoryTile
+            serverId="__proxy__"
+            serverLabel={config.name}
+            pluginName="vortexmc-proxy"
+            connected={bridge.connected}
+            currentMemory={bridge.memory ?? null}
+            sqliteEnabled={sqliteEnabled}
+            onFetchMemoryHistory={onFetchMemoryHistory}
           />
 
           {/* Velocity Proxy Endpoint Configuration */}

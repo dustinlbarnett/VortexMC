@@ -9,6 +9,7 @@ import type {
   LatencyPoint,
   LogStorageConfig,
   LogStorageStats,
+  MemoryPoint,
   SqliteStorageStats,
 } from '../src/types/velocity.ts';
 
@@ -67,6 +68,20 @@ export interface LatencySeriesQueryResult {
   };
 }
 
+export interface MemorySeriesQueryResult {
+  serverId: string;
+  rangeMinutes: number;
+  points: MemoryPoint[];
+  summary: {
+    avgUsedMb: number;
+    minUsedMb: number;
+    peakUsedMb: number;
+    maxMb: number;
+    avgPercent: number;
+    sampleCount: number;
+  };
+}
+
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const DB_PATH = path.resolve(DATA_DIR, 'vortexmc-stats.db');
 
@@ -90,6 +105,9 @@ export class StatsDatabase {
   private rawSeriesStmt: StatementSync | null = null;
   private bucketAllStmt: StatementSync | null = null;
   private bucketServerStmt: StatementSync | null = null;
+  private memorySummaryStmt: StatementSync | null = null;
+  private memoryRawStmt: StatementSync | null = null;
+  private memoryBucketStmt: StatementSync | null = null;
   private clearByServerStmt: StatementSync | null = null;
   private clearAllStmt: StatementSync | null = null;
   private storageStatsStmt: StatementSync | null = null;
@@ -239,6 +257,40 @@ export class StatsDatabase {
        ORDER BY bucketTs ASC
        LIMIT ?`
     );
+    this.memorySummaryStmt = db.prepare(
+      `SELECT
+         COUNT(*) AS cnt,
+         AVG(CASE WHEN metric_name = 'mem_used_mb' THEN metric_value END) AS avgUsedMb,
+         MIN(CASE WHEN metric_name = 'mem_used_mb' THEN metric_value END) AS minUsedMb,
+         MAX(CASE WHEN metric_name = 'mem_used_mb' THEN metric_value END) AS peakUsedMb,
+         MAX(CASE WHEN metric_name = 'mem_max_mb' THEN metric_value END) AS maxMb
+       FROM server_metrics
+       WHERE server_id = ? AND metric_name IN ('mem_used_mb', 'mem_max_mb') AND timestamp >= ?`
+    );
+    this.memoryRawStmt = db.prepare(
+      `SELECT
+         timestamp,
+         MAX(CASE WHEN metric_name = 'mem_used_mb' THEN metric_value END) AS usedMb,
+         MAX(CASE WHEN metric_name = 'mem_allocated_mb' THEN metric_value END) AS allocatedMb,
+         MAX(CASE WHEN metric_name = 'mem_max_mb' THEN metric_value END) AS maxMb
+       FROM server_metrics
+       WHERE server_id = ? AND metric_name IN ('mem_used_mb', 'mem_allocated_mb', 'mem_max_mb') AND timestamp >= ?
+       GROUP BY timestamp
+       ORDER BY timestamp ASC
+       LIMIT ?`
+    );
+    this.memoryBucketStmt = db.prepare(
+      `SELECT
+         (CAST(timestamp / ? AS INTEGER) * ?) AS bucketTs,
+         AVG(CASE WHEN metric_name = 'mem_used_mb' THEN metric_value END) AS usedMb,
+         AVG(CASE WHEN metric_name = 'mem_allocated_mb' THEN metric_value END) AS allocatedMb,
+         MAX(CASE WHEN metric_name = 'mem_max_mb' THEN metric_value END) AS maxMb
+       FROM server_metrics
+       WHERE server_id = ? AND metric_name IN ('mem_used_mb', 'mem_allocated_mb', 'mem_max_mb') AND timestamp >= ?
+       GROUP BY bucketTs
+       ORDER BY bucketTs ASC
+       LIMIT ?`
+    );
     this.clearByServerStmt = db.prepare(`DELETE FROM latency_samples WHERE server_id = ?`);
     this.clearAllStmt = db.prepare(`DELETE FROM latency_samples`);
     this.storageStatsStmt = db.prepare(
@@ -359,6 +411,139 @@ export class StatsDatabase {
       Math.trunc(metric.timestamp)
     );
     void db;
+  }
+
+  public recordMemorySample(sample: {
+    serverId: string;
+    serverType: StatsServerType;
+    usedMb: number;
+    allocatedMb: number;
+    maxMb: number;
+    timestamp: number;
+  }): void {
+    const db = this.ensureDb();
+    const stmt = this.insertMetricStmt;
+    if (
+      !stmt ||
+      !Number.isFinite(sample.usedMb) ||
+      !Number.isFinite(sample.allocatedMb) ||
+      !Number.isFinite(sample.maxMb) ||
+      sample.maxMb <= 0
+    ) {
+      return;
+    }
+    const id = sample.serverId.slice(0, 64);
+    const ts = Math.trunc(sample.timestamp);
+    db.exec('BEGIN');
+    try {
+      stmt.run(id, sample.serverType, 'mem_used_mb', round1(Math.max(0, sample.usedMb)), ts);
+      stmt.run(id, sample.serverType, 'mem_allocated_mb', round1(Math.max(0, sample.allocatedMb)), ts);
+      stmt.run(id, sample.serverType, 'mem_max_mb', round1(Math.max(0, sample.maxMb)), ts);
+      db.exec('COMMIT');
+    } catch (err) {
+      try {
+        db.exec('ROLLBACK');
+      } catch {
+        // ignore rollback failure
+      }
+      throw err;
+    }
+  }
+
+  public queryMemorySeries(options: {
+    serverId: string;
+    rangeMinutes: number;
+    maxPoints?: number;
+  }): MemorySeriesQueryResult {
+    this.ensureDb();
+    const rangeMinutes = Math.min(Math.max(Math.trunc(options.rangeMinutes), 1), 10_080);
+    const maxPoints = Math.min(Math.max(Math.trunc(options.maxPoints ?? 120), 10), 300);
+    const serverId = options.serverId.trim();
+    const rangeMs = rangeMinutes * 60_000;
+    const sinceTs = Date.now() - rangeMs;
+
+    const summaryRow = (this.memorySummaryStmt?.get(serverId, sinceTs) ?? {}) as {
+      cnt?: number;
+      avgUsedMb?: number | null;
+      minUsedMb?: number | null;
+      peakUsedMb?: number | null;
+      maxMb?: number | null;
+    };
+
+    const rawCount = Number(summaryRow.cnt || 0);
+    // memorySummaryStmt counts both mem_used_mb and mem_max_mb rows
+    const sampleCount = Math.round(rawCount / 2);
+    if (sampleCount === 0) {
+      return {
+        serverId,
+        rangeMinutes,
+        points: [],
+        summary: {
+          avgUsedMb: 0,
+          minUsedMb: 0,
+          peakUsedMb: 0,
+          maxMb: 0,
+          avgPercent: 0,
+          sampleCount: 0,
+        },
+      };
+    }
+
+    const bucketMs =
+      rangeMinutes <= 15 && sampleCount <= maxPoints
+        ? 0
+        : Math.max(10_000, Math.ceil(rangeMs / maxPoints));
+
+    let points: MemoryPoint[] = [];
+    if (bucketMs === 0) {
+      const rows = (this.memoryRawStmt?.all(serverId, sinceTs, maxPoints) ?? []) as Array<{
+        timestamp: number;
+        usedMb: number | null;
+        allocatedMb: number | null;
+        maxMb: number | null;
+      }>;
+      points = rows
+        .filter((r) => r.usedMb !== null && r.maxMb !== null)
+        .map((r) => ({
+          timestamp: Number(r.timestamp),
+          usedMb: round1(Number(r.usedMb ?? 0)),
+          allocatedMb: round1(Number(r.allocatedMb ?? r.usedMb ?? 0)),
+          maxMb: round1(Number(r.maxMb ?? 0)),
+        }));
+    } else {
+      const rows = (this.memoryBucketStmt?.all(bucketMs, bucketMs, serverId, sinceTs, maxPoints) ?? []) as Array<{
+        bucketTs: number;
+        usedMb: number | null;
+        allocatedMb: number | null;
+        maxMb: number | null;
+      }>;
+      points = rows
+        .filter((r) => r.usedMb !== null && r.maxMb !== null)
+        .map((r) => ({
+          timestamp: Number(r.bucketTs),
+          usedMb: round1(Number(r.usedMb ?? 0)),
+          allocatedMb: round1(Number(r.allocatedMb ?? r.usedMb ?? 0)),
+          maxMb: round1(Number(r.maxMb ?? 0)),
+        }));
+    }
+
+    const avgUsedMb = round1(Number(summaryRow.avgUsedMb || 0));
+    const maxMb = round1(Number(summaryRow.maxMb || 0));
+    const avgPercent = maxMb > 0 ? Math.min(100, round1((avgUsedMb / maxMb) * 100)) : 0;
+
+    return {
+      serverId,
+      rangeMinutes,
+      points,
+      summary: {
+        avgUsedMb,
+        minUsedMb: round1(Number(summaryRow.minUsedMb || 0)),
+        peakUsedMb: round1(Number(summaryRow.peakUsedMb || 0)),
+        maxMb,
+        avgPercent,
+        sampleCount,
+      },
+    };
   }
 
   public getRecentProxyHistory(limit = 60, maxAgeMs = 24 * 60 * 60 * 1000): LatencyPoint[] {

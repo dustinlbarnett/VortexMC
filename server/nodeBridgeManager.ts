@@ -1,6 +1,11 @@
 import crypto from 'node:crypto';
 import { WebSocket, type WebSocketServer } from 'ws';
-import type { BridgeRemotePlugin, ConsoleLogLevel, NodeBridgeStatus } from '../src/types/velocity.ts';
+import type {
+  BridgeRemotePlugin,
+  ConsoleLogLevel,
+  NodeBridgeStatus,
+  ServerMemorySnapshot,
+} from '../src/types/velocity.ts';
 import { isBridgePluginOutdated } from './bridgeVersion.ts';
 
 export interface NodeLogPayload {
@@ -24,6 +29,42 @@ export interface NodeHeartbeatPayload {
   maxPlayers?: number;
   plugins?: unknown[];
   players?: unknown[];
+  memory?: {
+    usedBytes?: unknown;
+    allocatedBytes?: unknown;
+    maxBytes?: unknown;
+  };
+}
+
+function normalizeMemorySnapshot(raw: unknown): ServerMemorySnapshot | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Record<string, unknown>;
+  const usedBytes = Number(obj.usedBytes);
+  const allocatedBytes = Number(obj.allocatedBytes);
+  const maxBytes = Number(obj.maxBytes);
+  if (
+    !Number.isFinite(usedBytes) ||
+    !Number.isFinite(allocatedBytes) ||
+    !Number.isFinite(maxBytes) ||
+    usedBytes < 0 ||
+    allocatedBytes < 0 ||
+    maxBytes <= 0
+  ) {
+    return null;
+  }
+  const safeMax = Math.max(maxBytes, allocatedBytes, usedBytes);
+  const toMb = (bytes: number) => Math.round((bytes / (1024 * 1024)) * 10) / 10;
+  const percent = safeMax > 0 ? Math.min(100, Math.round((usedBytes / safeMax) * 1000) / 10) : 0;
+  return {
+    usedBytes: Math.round(usedBytes),
+    allocatedBytes: Math.round(allocatedBytes),
+    maxBytes: Math.round(safeMax),
+    usedMb: toMb(usedBytes),
+    allocatedMb: toMb(allocatedBytes),
+    maxMb: toMb(safeMax),
+    percent,
+    timestamp: Date.now(),
+  };
 }
 
 function normalizeNodePlayers(raw: unknown): NodePlayerPayload[] {
@@ -94,6 +135,7 @@ interface ActiveNodeConnection {
   pluginVersion: string | null;
   incompatibleActionDetected: boolean;
   remotePlugins: BridgeRemotePlugin[];
+  memory: ServerMemorySnapshot | null;
 }
 
 interface PendingNodeRpc {
@@ -150,6 +192,7 @@ export class BackendNodeBridgeManager {
       updateAvailable: connected ? Boolean(conn?.incompatibleActionDetected) || outdatedByVersion : false,
       tokenMasked,
       remotePlugins: connected && conn ? [...conn.remotePlugins] : [],
+      memory: connected && conn ? conn.memory : null,
     };
   }
 
@@ -192,7 +235,7 @@ export class BackendNodeBridgeManager {
       resolveNodeByToken: (token: string) => { id: string; name: string } | null;
       onConnectionChanged: (nodeId: string) => void;
       onLog: (nodeId: string, log: { level: ConsoleLogLevel; source: string; message: string; timestamp?: number }) => void;
-      onHeartbeat: (nodeId: string) => void;
+      onHeartbeat: (nodeId: string, memory: ServerMemorySnapshot | null) => void;
       onPlayersUpdate?: (nodeId: string, players: NodePlayerPayload[]) => void;
     }
   ): void {
@@ -313,6 +356,7 @@ export class BackendNodeBridgeManager {
                   : null,
               incompatibleActionDetected: false,
               remotePlugins: normalizeRemotePlugins(msg.plugins),
+              memory: null,
             });
 
             ws.send(
@@ -370,7 +414,11 @@ export class BackendNodeBridgeManager {
             if (Array.isArray(hb.plugins)) {
               conn.remotePlugins = normalizeRemotePlugins(hb.plugins);
             }
-            callbacks.onHeartbeat(nodeId);
+            const normalizedMem = normalizeMemorySnapshot(hb.memory);
+            if (normalizedMem) {
+              conn.memory = normalizedMem;
+            }
+            callbacks.onHeartbeat(nodeId, normalizedMem);
             if (Array.isArray(hb.players)) {
               callbacks.onPlayersUpdate?.(nodeId, normalizeNodePlayers(hb.players));
             }

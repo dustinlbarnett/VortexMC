@@ -9,7 +9,9 @@ import type {
   BridgeRemotePlugin,
   EmailAlertUpdatePayload,
   InstalledPlugin,
+  MemoryPoint,
   ServerConfigFileMeta,
+  ServerMemorySnapshot,
   SetupTestResult,
   WsClientMessage,
   WsServerMessage,
@@ -140,7 +142,28 @@ function resolveNodeBridgeUrl(req?: express.Request | http.IncomingMessage): str
 async function bootstrap() {
   const app = express();
   app.set('trust proxy', 1);
-  app.use(express.json({ limit: '1mb' }));
+  const defaultJsonParser = express.json({ limit: '1mb' });
+  const fileContentJsonParser = express.json({ limit: '2mb' });
+  const fileUploadJsonParser = express.json({ limit: '12mb' });
+  app.use((req, res, next) => {
+    if (
+      (req.path === '/api/proxy/files/upload' ||
+        /^\/api\/nodes\/[^/]+\/files\/upload$/.test(req.path)) &&
+      req.method === 'POST'
+    ) {
+      fileUploadJsonParser(req, res, next);
+      return;
+    }
+    if (
+      (req.path === '/api/proxy/files/content' ||
+        /^\/api\/nodes\/[^/]+\/files\/content$/.test(req.path)) &&
+      req.method === 'PUT'
+    ) {
+      fileContentJsonParser(req, res, next);
+      return;
+    }
+    defaultJsonParser(req, res, next);
+  });
 
   const hasPrebuiltJar = fsSync.existsSync(PREBUILT_BRIDGE_JAR_PATH);
   const hasPrebuiltNodeJar = fsSync.existsSync(PREBUILT_NODE_BRIDGE_JAR_PATH);
@@ -186,6 +209,44 @@ async function bootstrap() {
       statsDb.pruneOlderThan(cutoff);
     } catch (err) {
       console.error('SQLite stats prune error:', err);
+    }
+  };
+
+  const MAX_LIVE_MEMORY_POINTS = 120;
+  const liveMemoryBuffers = new Map<string, MemoryPoint[]>();
+
+  const recordMemorySamplePoint = (
+    serverId: string,
+    serverType: 'proxy' | 'minecraft',
+    memory: ServerMemorySnapshot | null | undefined
+  ) => {
+    if (!memory || !Number.isFinite(memory.maxMb) || memory.maxMb <= 0) return;
+    const point: MemoryPoint = {
+      timestamp: memory.timestamp,
+      usedMb: memory.usedMb,
+      allocatedMb: memory.allocatedMb,
+      maxMb: memory.maxMb,
+    };
+    const buf = liveMemoryBuffers.get(serverId) ?? [];
+    buf.push(point);
+    if (buf.length > MAX_LIVE_MEMORY_POINTS) {
+      buf.splice(0, buf.length - MAX_LIVE_MEMORY_POINTS);
+    }
+    liveMemoryBuffers.set(serverId, buf);
+
+    if (getStorageConfig().sqliteEnabled) {
+      try {
+        statsDb.recordMemorySample({
+          serverId,
+          serverType,
+          usedMb: memory.usedMb,
+          allocatedMb: memory.allocatedMb,
+          maxMb: memory.maxMb,
+          timestamp: memory.timestamp,
+        });
+      } catch (err) {
+        console.error('SQLite memory sample write error:', err);
+      }
     }
   };
 
@@ -572,6 +633,9 @@ async function bootstrap() {
     },
     onSnapshot: (snapshot) => {
       const prevVersion = engine.getCurrentVersion();
+      if (snapshot.memory && 'usedMb' in snapshot.memory && typeof snapshot.memory.usedMb === 'number') {
+        recordMemorySamplePoint('__proxy__', 'proxy', snapshot.memory as ServerMemorySnapshot);
+      }
       const { messages, backendsChanged } = engine.applyBridgeSnapshot(snapshot);
       broadcastAll(messages);
       emailAlertService.observeBridgePlayers(
@@ -885,7 +949,10 @@ async function bootstrap() {
         }
       }
     },
-    onHeartbeat: (nodeId) => {
+    onHeartbeat: (nodeId, memory) => {
+      if (memory) {
+        recordMemorySamplePoint(nodeId, 'minecraft', memory);
+      }
       const backend = persistedConfig?.backends.find((b) => b.id === nodeId);
       const status = nodeBridgeManager.getStatusSnapshot(
         nodeId,
@@ -1772,6 +1839,67 @@ async function bootstrap() {
     } catch (err) {
       res.status(500).json({
         error: err instanceof Error ? err.message : 'Failed to query latency history',
+      });
+    }
+  });
+
+  app.get('/api/stats/memory', requireAuth, (req, res) => {
+    try {
+      const rawServerId =
+        typeof req.query.serverId === 'string' && req.query.serverId.trim()
+          ? req.query.serverId.trim()
+          : '';
+      if (!rawServerId || !/^[a-zA-Z0-9_-]{1,64}$/.test(rawServerId)) {
+        res.status(400).json({ error: 'Invalid serverId parameter' });
+        return;
+      }
+
+      const rawRange = Number(req.query.rangeMinutes ?? 15);
+      const rangeMinutes = Number.isFinite(rawRange)
+        ? Math.min(Math.max(Math.trunc(rawRange), 1), 10_080)
+        : 15;
+
+      const storageCfg = getStorageConfig();
+      if (!storageCfg.sqliteEnabled) {
+        const sinceTs = Date.now() - rangeMinutes * 60_000;
+        const points = (liveMemoryBuffers.get(rawServerId) ?? []).filter(
+          (p) => p.timestamp >= sinceTs
+        );
+        const avgUsedMb =
+          points.length > 0
+            ? Math.round((points.reduce((sum, p) => sum + p.usedMb, 0) / points.length) * 10) / 10
+            : 0;
+        const minUsedMb = points.length > 0 ? Math.min(...points.map((p) => p.usedMb)) : 0;
+        const peakUsedMb = points.length > 0 ? Math.max(...points.map((p) => p.usedMb)) : 0;
+        const maxMb = points.length > 0 ? Math.max(...points.map((p) => p.maxMb)) : 0;
+        const avgPercent =
+          maxMb > 0 ? Math.min(100, Math.round((avgUsedMb / maxMb) * 1000) / 10) : 0;
+
+        res.json({
+          serverId: rawServerId,
+          rangeMinutes,
+          points,
+          summary: {
+            avgUsedMb,
+            minUsedMb,
+            peakUsedMb,
+            maxMb,
+            avgPercent,
+            sampleCount: points.length,
+          },
+        });
+        return;
+      }
+
+      const result = statsDb.queryMemorySeries({
+        serverId: rawServerId,
+        rangeMinutes,
+        maxPoints: 120,
+      });
+      res.json(result);
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Failed to query memory history',
       });
     }
   });
@@ -3131,6 +3259,600 @@ async function bootstrap() {
     const initialLog = engine.clearLogs();
     broadcast({ type: 'logs:cleared', payload: { initialLog } });
     res.json({ ok: true });
+  });
+
+  // Shared, path-confined file manager routes (vortexmc-proxy & vortexmc-server)
+  const MAX_FILE_EDIT_BYTES = 1024 * 1024;
+  const MAX_FILE_TRANSFER_BYTES = 8 * 1024 * 1024;
+
+  const validateRelativeFilePath = (raw: unknown, allowEmpty: boolean): string => {
+    if (typeof raw !== 'string') {
+      if (allowEmpty && (raw === undefined || raw === null)) return '';
+      throw new Error('Invalid file path');
+    }
+    let cleaned = raw.replace(/\\/g, '/').trim();
+    if (cleaned.includes('\0') || /[\x00-\x1f]/.test(cleaned)) {
+      throw new Error('Invalid characters in file path');
+    }
+    cleaned = cleaned.replace(/^\/+|\/+$/g, '');
+    if (!cleaned) {
+      if (allowEmpty) return '';
+      throw new Error('File path is required');
+    }
+    if (cleaned.length > 512 || cleaned.includes(':')) {
+      throw new Error('Invalid file path');
+    }
+    const parts = cleaned.split('/');
+    for (const part of parts) {
+      if (!part || part === '.' || part === '..' || part.length > 255) {
+        throw new Error('Invalid path segment');
+      }
+    }
+    return parts.join('/');
+  };
+
+  const validateSingleFilename = (raw: unknown): string => {
+    if (typeof raw !== 'string') throw new Error('Filename is required');
+    const name = raw.trim();
+    if (
+      !name ||
+      name.length > 255 ||
+      name === '.' ||
+      name === '..' ||
+      name.includes('/') ||
+      name.includes('\\') ||
+      name.includes(':') ||
+      name.includes('\0') ||
+      /[\x00-\x1f]/.test(name)
+    ) {
+      throw new Error('Invalid filename');
+    }
+    return name;
+  };
+
+  const sanitizeDownloadHeaderName = (name: string): string =>
+    name.replace(/[^a-zA-Z0-9._+-]/g, '_').slice(0, 200) || 'download';
+
+  const registerFileManagerRoutes = (
+    basePath: string,
+    resolveTarget: (req: express.Request) =>
+      | {
+          ok: true;
+          label: string;
+          eventScope: 'proxy' | 'node';
+          pluginName: 'vortexmc-proxy' | 'vortexmc-server';
+          callRpc: (
+            action: string,
+            params?: Record<string, unknown>,
+            timeoutMs?: number
+          ) => Promise<{ ok: boolean; message?: string; data?: Record<string, unknown> }>;
+          translateError: (raw: string) => string;
+        }
+      | { ok: false; status: number; error: string }
+  ) => {
+    const isProtectedConfigForPlugin = (relPath: string, pluginName: string) => {
+      const lower = relPath.toLowerCase();
+      if (pluginName === 'vortexmc-proxy') {
+        return (
+          lower === 'plugins/vortexmc-proxy/config.properties' ||
+          lower.startsWith('plugins/vortexmc-proxy/config.properties.vm.tmp')
+        );
+      }
+      return (
+        lower === 'plugins/vortexmc-server/config.yml' ||
+        lower.startsWith('plugins/vortexmc-server/config.yml.vm.tmp')
+      );
+    };
+
+    const isProtectedPathForPlugin = (relPath: string, pluginName: string) => {
+      const lower = relPath.toLowerCase();
+      const dataDir = `plugins/${pluginName}`;
+      return lower === 'plugins' || lower === dataDir || lower.startsWith(`${dataDir}/`);
+    };
+
+    const emitFileEvent = (
+      scope: 'proxy' | 'node',
+      severity: 'info' | 'warning',
+      message: string
+    ) => {
+      const evt = engine.addEvent(scope, severity, message);
+      broadcast({ type: 'event:new', payload: evt });
+      const latestLog = engine.getLatestLog();
+      if (latestLog) broadcast({ type: 'log:new', payload: latestLog });
+    };
+
+    const translateFileError = (
+      raw: string,
+      pluginName: string,
+      translateFallback: (r: string) => string
+    ): string => {
+      if (
+        raw.includes('Unsupported bridge action') ||
+        raw.includes('Unsupported node bridge action')
+      ) {
+        return `Your server is running an older ${pluginName} plugin JAR without File Manager support. Download and install the updated ${pluginName} JAR (v${appVersion}+) and restart the server.`;
+      }
+      return translateFallback(raw);
+    };
+
+    app.get(`${basePath}`, requireAuth, async (req, res) => {
+      const target = resolveTarget(req);
+      if (!target.ok) {
+        res.status(target.status).json({ error: target.error });
+        return;
+      }
+      let relPath = '';
+      try {
+        relPath = validateRelativeFilePath(req.query.path ?? '', true);
+      } catch (err) {
+        res.status(400).json({ error: err instanceof Error ? err.message : 'Invalid path' });
+        return;
+      }
+      try {
+        const result = await target.callRpc('file.list', { path: relPath }, 15_000);
+        if (!result.ok || !result.data) {
+          res.status(400).json({
+            error: translateFileError(
+              result.message || 'Unable to list directory',
+              target.pluginName,
+              target.translateError
+            ),
+          });
+          return;
+        }
+        res.json({
+          path: typeof result.data.path === 'string' ? result.data.path : relPath,
+          parent: typeof result.data.parent === 'string' ? result.data.parent : null,
+          truncated: Boolean(result.data.truncated),
+          entries: Array.isArray(result.data.entries) ? result.data.entries : [],
+        });
+      } catch (err) {
+        res.status(503).json({
+          error: translateFileError(
+            err instanceof Error ? err.message : `Unable to reach ${target.pluginName}`,
+            target.pluginName,
+            target.translateError
+          ),
+        });
+      }
+    });
+
+    app.get(`${basePath}/content`, requireAuth, async (req, res) => {
+      const target = resolveTarget(req);
+      if (!target.ok) {
+        res.status(target.status).json({ error: target.error });
+        return;
+      }
+      let relPath = '';
+      try {
+        relPath = validateRelativeFilePath(req.query.path, false);
+      } catch (err) {
+        res.status(400).json({ error: err instanceof Error ? err.message : 'Invalid path' });
+        return;
+      }
+      if (isProtectedConfigForPlugin(relPath, target.pluginName)) {
+        res.status(403).json({ error: `Access to ${relPath} is protected.` });
+        return;
+      }
+      try {
+        const result = await target.callRpc('file.read', { path: relPath }, 20_000);
+        if (!result.ok || !result.data) {
+          res.status(400).json({
+            error: translateFileError(
+              result.message || 'Unable to read file',
+              target.pluginName,
+              target.translateError
+            ),
+          });
+          return;
+        }
+        res.json({
+          path: typeof result.data.path === 'string' ? result.data.path : relPath,
+          name:
+            typeof result.data.name === 'string'
+              ? result.data.name
+              : path.posix.basename(relPath),
+          size: typeof result.data.size === 'number' ? result.data.size : 0,
+          modifiedAt:
+            typeof result.data.modifiedAt === 'number'
+              ? result.data.modifiedAt
+              : Date.now(),
+          isBinary: Boolean(result.data.isBinary),
+          content: typeof result.data.content === 'string' ? result.data.content : '',
+        });
+      } catch (err) {
+        res.status(503).json({
+          error: translateFileError(
+            err instanceof Error ? err.message : `Unable to reach ${target.pluginName}`,
+            target.pluginName,
+            target.translateError
+          ),
+        });
+      }
+    });
+
+    app.put(`${basePath}/content`, requireAuth, async (req, res) => {
+      const target = resolveTarget(req);
+      if (!target.ok) {
+        res.status(target.status).json({ error: target.error });
+        return;
+      }
+      let relPath = '';
+      try {
+        relPath = validateRelativeFilePath(req.body?.path, false);
+      } catch (err) {
+        res.status(400).json({ error: err instanceof Error ? err.message : 'Invalid path' });
+        return;
+      }
+      if (isProtectedConfigForPlugin(relPath, target.pluginName)) {
+        res.status(403).json({ error: `Modifying ${relPath} is protected.` });
+        return;
+      }
+      if (typeof req.body?.content !== 'string') {
+        res.status(400).json({ error: 'File content must be a string' });
+        return;
+      }
+      const content = req.body.content;
+      if (content.includes('\0')) {
+        res.status(400).json({ error: 'File content contains invalid null bytes' });
+        return;
+      }
+      const byteLength = Buffer.byteLength(content, 'utf8');
+      if (byteLength > MAX_FILE_EDIT_BYTES) {
+        res.status(400).json({ error: 'File content exceeds 1 MB limit' });
+        return;
+      }
+      try {
+        const result = await target.callRpc('file.write', { path: relPath, content }, 25_000);
+        if (!result.ok) {
+          res.status(400).json({
+            error: translateFileError(
+              result.message || 'Unable to save file',
+              target.pluginName,
+              target.translateError
+            ),
+          });
+          return;
+        }
+        emitFileEvent(target.eventScope, 'info', `Saved ${relPath} on ${target.label}`);
+        res.json({
+          ok: true,
+          path: relPath,
+          name:
+            result.data && typeof result.data.name === 'string'
+              ? result.data.name
+              : path.posix.basename(relPath),
+          size:
+            result.data && typeof result.data.size === 'number'
+              ? result.data.size
+              : byteLength,
+          modifiedAt:
+            result.data && typeof result.data.modifiedAt === 'number'
+              ? result.data.modifiedAt
+              : Date.now(),
+          message: result.message || `Saved ${relPath}`,
+        });
+      } catch (err) {
+        res.status(503).json({
+          error: translateFileError(
+            err instanceof Error ? err.message : `Unable to reach ${target.pluginName}`,
+            target.pluginName,
+            target.translateError
+          ),
+        });
+      }
+    });
+
+    app.get(`${basePath}/download`, requireAuth, async (req, res) => {
+      const target = resolveTarget(req);
+      if (!target.ok) {
+        res.status(target.status).json({ error: target.error });
+        return;
+      }
+      let relPath = '';
+      try {
+        relPath = validateRelativeFilePath(req.query.path, false);
+      } catch (err) {
+        res.status(400).json({ error: err instanceof Error ? err.message : 'Invalid path' });
+        return;
+      }
+      if (isProtectedConfigForPlugin(relPath, target.pluginName)) {
+        res.status(403).json({ error: `Downloading ${relPath} is protected.` });
+        return;
+      }
+      try {
+        const result = await target.callRpc('file.download', { path: relPath }, 45_000);
+        if (!result.ok || !result.data || typeof result.data.contentBase64 !== 'string') {
+          res.status(400).json({
+            error: translateFileError(
+              result.message || 'Unable to download file',
+              target.pluginName,
+              target.translateError
+            ),
+          });
+          return;
+        }
+        const buf = Buffer.from(result.data.contentBase64, 'base64');
+        if (buf.length > MAX_FILE_TRANSFER_BYTES) {
+          res.status(400).json({ error: 'File exceeds 8 MB download limit' });
+          return;
+        }
+        const rawName =
+          typeof result.data.name === 'string'
+            ? result.data.name
+            : path.posix.basename(relPath);
+        const safeName = sanitizeDownloadHeaderName(rawName);
+        res.setHeader('Content-Type', 'application/octet-stream');
+        res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Cache-Control', 'no-store');
+        res.setHeader('Content-Length', String(buf.length));
+        res.send(buf);
+      } catch (err) {
+        res.status(503).json({
+          error: translateFileError(
+            err instanceof Error ? err.message : `Unable to reach ${target.pluginName}`,
+            target.pluginName,
+            target.translateError
+          ),
+        });
+      }
+    });
+
+    app.post(`${basePath}/upload`, requireAuth, async (req, res) => {
+      const target = resolveTarget(req);
+      if (!target.ok) {
+        res.status(target.status).json({ error: target.error });
+        return;
+      }
+      let dirRel = '';
+      let fileName = '';
+      try {
+        dirRel = validateRelativeFilePath(req.body?.dir ?? '', true);
+        fileName = validateSingleFilename(req.body?.name);
+      } catch (err) {
+        res.status(400).json({ error: err instanceof Error ? err.message : 'Invalid upload path' });
+        return;
+      }
+      const relPath = dirRel ? `${dirRel}/${fileName}` : fileName;
+      if (isProtectedConfigForPlugin(relPath, target.pluginName)) {
+        res.status(403).json({ error: `Uploading over ${relPath} is protected.` });
+        return;
+      }
+      if (typeof req.body?.contentBase64 !== 'string') {
+        res.status(400).json({ error: 'Upload payload is required' });
+        return;
+      }
+      const decoded = Buffer.from(req.body.contentBase64, 'base64');
+      if (decoded.length > MAX_FILE_TRANSFER_BYTES) {
+        res.status(400).json({ error: 'Uploaded file exceeds 8 MB limit' });
+        return;
+      }
+      try {
+        const result = await target.callRpc(
+          'file.upload',
+          { dir: dirRel, name: fileName, contentBase64: decoded.toString('base64') },
+          60_000
+        );
+        if (!result.ok) {
+          res.status(400).json({
+            error: translateFileError(
+              result.message || 'Unable to upload file',
+              target.pluginName,
+              target.translateError
+            ),
+          });
+          return;
+        }
+        emitFileEvent(
+          target.eventScope,
+          'info',
+          `Uploaded ${relPath} (${decoded.length} B) to ${target.label}`
+        );
+        res.json({
+          ok: true,
+          path: relPath,
+          name: fileName,
+          size: decoded.length,
+          modifiedAt:
+            result.data && typeof result.data.modifiedAt === 'number'
+              ? result.data.modifiedAt
+              : Date.now(),
+          message: result.message || `Uploaded ${relPath}`,
+        });
+      } catch (err) {
+        res.status(503).json({
+          error: translateFileError(
+            err instanceof Error ? err.message : `Unable to reach ${target.pluginName}`,
+            target.pluginName,
+            target.translateError
+          ),
+        });
+      }
+    });
+
+    app.post(`${basePath}/mkdir`, requireAuth, async (req, res) => {
+      const target = resolveTarget(req);
+      if (!target.ok) {
+        res.status(target.status).json({ error: target.error });
+        return;
+      }
+      let relPath = '';
+      try {
+        relPath = validateRelativeFilePath(req.body?.path, false);
+      } catch (err) {
+        res.status(400).json({ error: err instanceof Error ? err.message : 'Invalid folder path' });
+        return;
+      }
+      try {
+        const result = await target.callRpc('file.mkdir', { path: relPath }, 15_000);
+        if (!result.ok) {
+          res.status(400).json({
+            error: translateFileError(
+              result.message || 'Unable to create folder',
+              target.pluginName,
+              target.translateError
+            ),
+          });
+          return;
+        }
+        emitFileEvent(target.eventScope, 'info', `Created folder ${relPath} on ${target.label}`);
+        res.json({
+          ok: true,
+          path: relPath,
+          message: result.message || `Created folder ${relPath}`,
+        });
+      } catch (err) {
+        res.status(503).json({
+          error: translateFileError(
+            err instanceof Error ? err.message : `Unable to reach ${target.pluginName}`,
+            target.pluginName,
+            target.translateError
+          ),
+        });
+      }
+    });
+
+    app.post(`${basePath}/rename`, requireAuth, async (req, res) => {
+      const target = resolveTarget(req);
+      if (!target.ok) {
+        res.status(target.status).json({ error: target.error });
+        return;
+      }
+      let fromRel = '';
+      let toRel = '';
+      try {
+        fromRel = validateRelativeFilePath(req.body?.from, false);
+        toRel = validateRelativeFilePath(req.body?.to, false);
+      } catch (err) {
+        res.status(400).json({ error: err instanceof Error ? err.message : 'Invalid path' });
+        return;
+      }
+      if (
+        isProtectedPathForPlugin(fromRel, target.pluginName) ||
+        isProtectedPathForPlugin(toRel, target.pluginName)
+      ) {
+        res.status(403).json({ error: 'Renaming protected plugin files or folders is not allowed.' });
+        return;
+      }
+      try {
+        const result = await target.callRpc('file.rename', { from: fromRel, to: toRel }, 15_000);
+        if (!result.ok) {
+          res.status(400).json({
+            error: translateFileError(
+              result.message || 'Unable to rename item',
+              target.pluginName,
+              target.translateError
+            ),
+          });
+          return;
+        }
+        emitFileEvent(
+          target.eventScope,
+          'warning',
+          `Renamed ${fromRel} to ${toRel} on ${target.label}`
+        );
+        res.json({
+          ok: true,
+          from: fromRel,
+          to: toRel,
+          message: result.message || `Renamed to ${toRel}`,
+        });
+      } catch (err) {
+        res.status(503).json({
+          error: translateFileError(
+            err instanceof Error ? err.message : `Unable to reach ${target.pluginName}`,
+            target.pluginName,
+            target.translateError
+          ),
+        });
+      }
+    });
+
+    app.delete(`${basePath}`, requireAuth, async (req, res) => {
+      const target = resolveTarget(req);
+      if (!target.ok) {
+        res.status(target.status).json({ error: target.error });
+        return;
+      }
+      let relPath = '';
+      try {
+        relPath = validateRelativeFilePath(req.body?.path ?? req.query.path, false);
+      } catch (err) {
+        res.status(400).json({ error: err instanceof Error ? err.message : 'Invalid path' });
+        return;
+      }
+      if (isProtectedPathForPlugin(relPath, target.pluginName)) {
+        res.status(403).json({ error: 'Deleting protected plugin files or folders is not allowed.' });
+        return;
+      }
+      const recursive = Boolean(req.body?.recursive);
+      try {
+        const result = await target.callRpc(
+          'file.delete',
+          { path: relPath, recursive },
+          25_000
+        );
+        if (!result.ok) {
+          res.status(400).json({
+            error: translateFileError(
+              result.message || 'Unable to delete item',
+              target.pluginName,
+              target.translateError
+            ),
+          });
+          return;
+        }
+        emitFileEvent(target.eventScope, 'warning', `Deleted ${relPath} on ${target.label}`);
+        res.json({
+          ok: true,
+          path: relPath,
+          deletedCount:
+            result.data && typeof result.data.deletedCount === 'number'
+              ? result.data.deletedCount
+              : 1,
+          message: result.message || `Deleted ${relPath}`,
+        });
+      } catch (err) {
+        res.status(503).json({
+          error: translateFileError(
+            err instanceof Error ? err.message : `Unable to reach ${target.pluginName}`,
+            target.pluginName,
+            target.translateError
+          ),
+        });
+      }
+    });
+  };
+
+  registerFileManagerRoutes('/api/proxy/files', () => {
+    if (!engine.isProxyConfigured()) {
+      return { ok: false, status: 404, error: 'Velocity proxy is not configured' };
+    }
+    return {
+      ok: true,
+      label: engine.getProxyName() || 'Velocity Proxy',
+      eventScope: 'proxy',
+      pluginName: 'vortexmc-proxy',
+      callRpc: (action, params, timeoutMs) => bridgeManager.callRpc(action, params, timeoutMs),
+      translateError: (raw) => translateBridgeTomlRpcError(raw),
+    };
+  });
+
+  registerFileManagerRoutes('/api/nodes/:id/files', (req) => {
+    const backend = engine.getBackendById(req.params.id);
+    if (!backend) {
+      return { ok: false, status: 404, error: 'Backend server not found' };
+    }
+    return {
+      ok: true,
+      label: backend.name,
+      eventScope: 'node',
+      pluginName: 'vortexmc-server',
+      callRpc: (action, params, timeoutMs) =>
+        nodeBridgeManager.callRpc(backend.id, action, params, timeoutMs),
+      translateError: (raw) => translateNodeConfigRpcError(raw, backend.name),
+    };
   });
 
   // Hangar API v1 live proxy endpoints (supports both VELOCITY and PAPER platforms)

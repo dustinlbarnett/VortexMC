@@ -181,6 +181,7 @@ export default function App() {
     saveNodeConfigFile,
     restoreNodeConfigFile,
     fetchLatencyHistory,
+    fetchMemoryHistory,
     fetchSqliteStorageStats,
     updateSqliteStorageConfig,
     clearSqliteLatencyHistory,
@@ -309,16 +310,16 @@ export default function App() {
   const activeLabel = (() => {
     if (activeTab === 'nodes' && velocityDetailTab !== null) {
       const proxyLabel = state?.config.name || 'Velocity';
-      return velocityDetailTab === 'toml'
-        ? `Servers / ${proxyLabel} / velocity.toml`
-        : `Servers / ${proxyLabel}`;
+      if (velocityDetailTab === 'toml') return `Servers / ${proxyLabel} / velocity.toml`;
+      if (velocityDetailTab === 'files') return `Servers / ${proxyLabel} / Files`;
+      return `Servers / ${proxyLabel}`;
     }
     if (activeTab === 'nodes' && selectedNodeView) {
       const target = state?.backends.find((b) => b.id === selectedNodeView.nodeId);
       const nodeLabel = target?.name ?? 'Server';
-      return selectedNodeView.tab === 'config'
-        ? `Servers / ${nodeLabel} / Config Files`
-        : `Servers / ${nodeLabel}`;
+      if (selectedNodeView.tab === 'config') return `Servers / ${nodeLabel} / Config Files`;
+      if (selectedNodeView.tab === 'files') return `Servers / ${nodeLabel} / Files`;
+      return `Servers / ${nodeLabel}`;
     }
     if (activeTab === 'plugins') {
       return pluginsSubTab === 'velocity'
@@ -630,6 +631,8 @@ export default function App() {
                 />
               ) : activeTab === 'nodes' ? (
                 <BackendNodesPanel
+                  authToken={authToken}
+                  onUnauthorized={handleUnauthorized}
                   proxyConfigured={state.proxyConfigured}
                   proxyConfig={state.config}
                   proxyStatus={state.status}
@@ -640,6 +643,7 @@ export default function App() {
                   proxyLatencyHistory={state.latencyHistory}
                   sqliteEnabled={state.telemetryStorage?.sqliteEnabled ?? true}
                   onFetchLatencyHistory={fetchLatencyHistory}
+                  onFetchMemoryHistory={fetchMemoryHistory}
                   bridge={state.bridge}
                   backends={state.backends}
                   nodeBridgeUrl={state.nodeBridgeUrl}
