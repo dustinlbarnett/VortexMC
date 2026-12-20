@@ -467,7 +467,7 @@ export function OverviewPanel({
                 <th className="py-3 px-3 font-medium">Type</th>
                 <th className="py-3 px-3 font-medium">Endpoint</th>
                 <th className="py-3 px-3 font-medium">Status</th>
-                <th className="py-3 px-3 font-medium">Bridge</th>
+                <th className="py-3 px-3 font-medium">VortexMC Plugin</th>
                 <th className="py-3 px-3 font-medium text-right">Players</th>
                 <th className="py-3 px-3 font-medium text-right">Latency</th>
                 <th className="py-3 px-5 font-medium text-right">Check</th>
@@ -516,29 +516,27 @@ export function OverviewPanel({
                   )}
                 </td>
                 <td className="py-3.5 px-3">
-                  <div
-                    className={`text-xs font-medium ${
-                      bridge.connected
-                        ? 'text-emerald-600 dark:text-emerald-400'
-                        : 'text-slate-500 dark:text-slate-400'
-                    }`}
-                  >
-                    {bridge.connected ? 'Bridge Online' : 'Not Connected'}
-                  </div>
                   {bridge.connected && bridge.updateAvailable ? (
                     <button
                       type="button"
                       onClick={() => onOpenVelocityDetail('bridge')}
-                      className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-600 dark:text-amber-400 hover:underline font-mono tabular-nums mt-0.5 whitespace-nowrap cursor-pointer"
+                      className="inline-flex items-center gap-1 text-xs font-medium text-amber-600 dark:text-amber-400 hover:underline font-mono tabular-nums whitespace-nowrap cursor-pointer"
                     >
-                      <ArrowUpCircle className="w-3 h-3 shrink-0" />
-                      <span>Update v{bridge.latestPluginVersion}</span>
+                      <ArrowUpCircle className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        v{bridge.pluginVersion ?? '?'} → v{bridge.latestPluginVersion}
+                      </span>
                     </button>
                   ) : bridge.connected && bridge.pluginVersion ? (
-                    <div className="text-[11px] font-mono tabular-nums text-slate-500 mt-0.5 whitespace-nowrap">
-                      v{bridge.pluginVersion} · Current
+                    <div className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400 font-mono tabular-nums whitespace-nowrap">
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>v{bridge.pluginVersion} · Up to date</span>
                     </div>
-                  ) : null}
+                  ) : (
+                    <span className="text-xs text-amber-600 dark:text-amber-400 whitespace-nowrap">
+                      {bridge.connected ? 'Connected' : 'Not connected'}
+                    </span>
+                  )}
                 </td>
                 <td className="py-3.5 px-3 text-right font-mono tabular-nums text-slate-800 dark:text-slate-200 whitespace-nowrap">
                   {metrics.onlinePlayers} / {metrics.maxPlayers}
@@ -603,29 +601,28 @@ export function OverviewPanel({
                     </span>
                   </td>
                   <td className="py-3.5 px-3">
-                    <div
-                      className={`text-xs font-medium ${
-                        node.nodeBridge?.connected
-                          ? 'text-emerald-600 dark:text-emerald-400'
-                          : 'text-slate-500 dark:text-slate-400'
-                      }`}
-                    >
-                      {node.nodeBridge?.connected ? 'Streaming Live' : 'Not Connected'}
-                    </div>
                     {node.nodeBridge?.connected && node.nodeBridge.updateAvailable ? (
                       <button
                         type="button"
                         onClick={() => onOpenNodeDetail(node.id, 'bridge')}
-                        className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-600 dark:text-amber-400 hover:underline font-mono tabular-nums mt-0.5 whitespace-nowrap cursor-pointer"
+                        className="inline-flex items-center gap-1 text-xs font-medium text-amber-600 dark:text-amber-400 hover:underline font-mono tabular-nums whitespace-nowrap cursor-pointer"
                       >
-                        <ArrowUpCircle className="w-3 h-3 shrink-0" />
-                        <span>Update v{node.nodeBridge.latestPluginVersion}</span>
+                        <ArrowUpCircle className="w-3.5 h-3.5 shrink-0" />
+                        <span>
+                          v{node.nodeBridge.pluginVersion ?? '?'} → v
+                          {node.nodeBridge.latestPluginVersion}
+                        </span>
                       </button>
                     ) : node.nodeBridge?.connected && node.nodeBridge.pluginVersion ? (
-                      <div className="text-[11px] font-mono tabular-nums text-slate-500 mt-0.5 whitespace-nowrap">
-                        v{node.nodeBridge.pluginVersion} · Current
+                      <div className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400 font-mono tabular-nums whitespace-nowrap">
+                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                        <span>v{node.nodeBridge.pluginVersion} · Up to date</span>
                       </div>
-                    ) : null}
+                    ) : (
+                      <span className="text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                        {node.nodeBridge?.connected ? 'Connected' : 'Not connected'}
+                      </span>
+                    )}
                   </td>
                   <td className="py-3.5 px-3 text-right font-mono tabular-nums text-slate-800 dark:text-slate-200 whitespace-nowrap">
                     {node.onlinePlayers} / {node.maxPlayers}
