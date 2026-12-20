@@ -192,15 +192,15 @@ export class VelocityTelemetryEngine {
     lastHeartbeatAt: null,
     proxyVersion: null,
     pluginVersion: null,
-    latestPluginVersion: '1.2.0',
+    latestPluginVersion: '1.3.0',
     updateAvailable: false,
     remoteServerCount: 0,
     remotePlugins: [],
   };
-  private appVersion = '1.2.0';
+  private appVersion = '1.3.0';
   private nodeBridgeUrl = '';
   private hasPrebuiltNodeJar = false;
-  private latestNodeBridgeVersion = '1.2.0';
+  private latestNodeBridgeVersion = '1.3.0';
 
   private backends: BackendServer[] = [];
   private backendById = new Map<string, BackendServer>();
