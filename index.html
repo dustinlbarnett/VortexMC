@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>VortexMC — Velocity Server Management & Monitoring</title>
+    <meta name="description" content="Manage and monitor your Velocity Minecraft server: live console execution, player transfer and kick controls, PaperMC Hangar plugin deployment, and backend server routing." />
+    <meta property="og:title" content="VortexMC — Velocity Server Management & Monitoring" />
+    <meta property="og:description" content="Manage and monitor your Velocity Minecraft server: live console execution, player transfer and kick controls, PaperMC Hangar plugin deployment, and backend server routing." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('vortexmc-theme');
+          var theme = saved === 'light' || saved === 'dark' ? saved : 'dark';
+          document.documentElement.classList.toggle('dark', theme === 'dark');
+          document.documentElement.style.colorScheme = theme;
+        } catch (e) {
+          document.documentElement.classList.add('dark');
+        }
+      })();
+    </script>
+  </head>
+  <body class="bg-slate-50 dark:bg-[#0A0E17] text-slate-900 dark:text-slate-100 antialiased selection:bg-emerald-500/25 selection:text-emerald-950 dark:selection:text-emerald-200 transition-colors duration-150">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+

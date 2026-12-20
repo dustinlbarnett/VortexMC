@@ -1,0 +1,16 @@
+node_modules
+dist
+build
+coverage
+data
+server.js
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+/DOCKER.md
+/README.md
+/compose.yaml

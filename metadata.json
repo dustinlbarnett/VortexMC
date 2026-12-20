@@ -1,0 +1,8 @@
+{
+  "name": "VortexMC",
+  "description": "Manage Minecraft servers and proxies. PaperMC Hangar plugin management. Player status. Server status.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

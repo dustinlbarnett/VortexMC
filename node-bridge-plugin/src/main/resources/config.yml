@@ -1,0 +1,5 @@
+# VortexMCNodeBridge configuration
+# Paste the Node Bridge WebSocket URL and Node Secret Token from:
+# VortexMC -> Backend Servers -> Node Bridge
+bridge-url: "ws://127.0.0.1:3000/node-bridge"
+node-token: ""

@@ -1,0 +1,7 @@
+name: VortexMCNodeBridge
+version: 1.0.0
+main: dev.vortexmc.nodebridge.VortexMCNodeBridgePlugin
+api-version: '1.20'
+folia-supported: true
+authors: [VortexMC]
+description: Authenticated live console, command, and remote config bridge for VortexMC
