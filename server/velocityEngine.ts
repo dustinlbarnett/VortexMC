@@ -1365,6 +1365,11 @@ export class VelocityTelemetryEngine {
     if (Array.isArray(snapshot.servers)) {
       const addedBackends: BackendServer[] = [];
       const updatedBackends: Array<Partial<BackendServer> & { id: string }> = [];
+      const loopbackHosts = new Set(['127.0.0.1', 'localhost', '::1', '0:0:0:0:0:0:0:1']);
+      const normalizeEndpointHost = (rawHost: string): string => {
+        const clean = rawHost.trim().toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
+        return loopbackHosts.has(clean) ? '127.0.0.1' : clean;
+      };
 
       for (const rs of snapshot.servers) {
         const cleanName = String(rs.name || '')
@@ -1376,9 +1381,17 @@ export class VelocityTelemetryEngine {
         const port = Number(rs.port);
         if (!cleanName || !host || !Number.isInteger(port) || port < 1 || port > 65535) continue;
 
-        const existingIdx = this.backends.findIndex(
+        let existingIdx = this.backends.findIndex(
           (b) => b.name.toLowerCase() === cleanName || b.id.toLowerCase() === cleanName
         );
+        const matchedByName = existingIdx !== -1;
+        if (existingIdx === -1) {
+          const normalizedHost = normalizeEndpointHost(host);
+          existingIdx = this.backends.findIndex(
+            (b) => b.port === port && normalizeEndpointHost(b.host) === normalizedHost
+          );
+        }
+
         if (existingIdx === -1) {
           const node: BackendServer = {
             id: cleanName,
@@ -1402,11 +1415,17 @@ export class VelocityTelemetryEngine {
         } else {
           const prev = this.backends[existingIdx];
           const nextOnline = Math.max(0, Math.trunc(Number(rs.onlinePlayers || 0)));
-          if (prev.host !== host || prev.port !== port || prev.onlinePlayers !== nextOnline) {
+          const nextHost = matchedByName ? host : prev.host;
+          const nextPort = matchedByName ? port : prev.port;
+          if (
+            prev.host !== nextHost ||
+            prev.port !== nextPort ||
+            prev.onlinePlayers !== nextOnline
+          ) {
             const updated: BackendServer = {
               ...prev,
-              host,
-              port,
+              host: nextHost,
+              port: nextPort,
               onlinePlayers: nextOnline,
             };
             this.replaceBackendAt(existingIdx, updated);
@@ -1416,7 +1435,7 @@ export class VelocityTelemetryEngine {
               port: updated.port,
               onlinePlayers: updated.onlinePlayers,
             });
-            if (prev.host !== host || prev.port !== port) {
+            if (prev.host !== nextHost || prev.port !== nextPort) {
               backendsChanged = true;
             }
           }

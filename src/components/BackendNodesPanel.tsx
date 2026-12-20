@@ -15,6 +15,8 @@ import {
 import type {
   BackendServer,
   BridgeStatus,
+  LatencyHistoryQueryResponse,
+  LatencyPoint,
   ProxyConfig,
   ProxyMetrics,
   ProxyStatus,
@@ -41,7 +43,14 @@ interface BackendNodesPanelProps {
   proxyStatus: ProxyStatus;
   proxyMetrics: ProxyMetrics;
   proxyUptimeSeconds: number;
+  proxyLastProbeAt: number | null;
   proxyLastProbeError: string | null;
+  proxyLatencyHistory: LatencyPoint[];
+  sqliteEnabled: boolean;
+  onFetchLatencyHistory: (
+    serverId: string,
+    rangeMinutes: number
+  ) => Promise<LatencyHistoryQueryResponse>;
   bridge: BridgeStatus;
   backends: BackendServer[];
   nodeBridgeUrl: string;
@@ -109,7 +118,11 @@ export function BackendNodesPanel({
   proxyStatus,
   proxyMetrics,
   proxyUptimeSeconds,
+  proxyLastProbeAt,
   proxyLastProbeError,
+  proxyLatencyHistory,
+  sqliteEnabled,
+  onFetchLatencyHistory,
   bridge,
   backends,
   nodeBridgeUrl,
@@ -196,7 +209,11 @@ export function BackendNodesPanel({
         status={proxyStatus}
         metrics={proxyMetrics}
         uptimeSeconds={proxyUptimeSeconds}
+        lastProbeAt={proxyLastProbeAt}
         lastProbeError={proxyLastProbeError}
+        latencyHistory={proxyLatencyHistory}
+        sqliteEnabled={sqliteEnabled}
+        onFetchLatencyHistory={onFetchLatencyHistory}
         bridge={bridge}
         onUpdateConfig={onUpdateProxyConfig}
         onRemoveProxy={onRemoveProxy}
@@ -224,6 +241,8 @@ export function BackendNodesPanel({
         nodeBridgeUrl={nodeBridgeUrl}
         hasPrebuiltNodeJar={hasPrebuiltNodeJar}
         latestNodeBridgeVersion={latestNodeBridgeVersion}
+        sqliteEnabled={sqliteEnabled}
+        onFetchLatencyHistory={onFetchLatencyHistory}
         onPingNode={onPingNode}
         onRemoveNode={onRemoveNode}
         onRevealNodeToken={onRevealNodeToken}

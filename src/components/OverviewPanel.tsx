@@ -266,42 +266,6 @@ export function OverviewPanel({
     return latencyHistory.filter((pt) => pt.timestamp >= cutoff);
   }, [latencyHistory, nowMs, lastProbeAt]);
 
-  const lastMinuteStats = useMemo(() => {
-    if (lastMinuteSamples.length > 0) {
-      const avg =
-        lastMinuteSamples.reduce((sum, pt) => sum + pt.avgMs, 0) / lastMinuteSamples.length;
-      const sorted = [...lastMinuteSamples].map((pt) => pt.avgMs).sort((a, b) => a - b);
-      const p95 = sorted[Math.floor((sorted.length - 1) * 0.95)] ?? avg;
-      const peak = sorted[sorted.length - 1] ?? avg;
-      return {
-        avg,
-        p95,
-        peak,
-        source: 'proxy' as const,
-        sampleCount: lastMinuteSamples.length,
-      };
-    }
-
-    const onlineServerLatencies = backends
-      .filter((b) => b.status !== 'offline' && b.latencyMs > 0)
-      .map((b) => b.latencyMs);
-
-    if (onlineServerLatencies.length > 0) {
-      const avg =
-        onlineServerLatencies.reduce((sum, ms) => sum + ms, 0) / onlineServerLatencies.length;
-      const peak = Math.max(...onlineServerLatencies);
-      return {
-        avg,
-        p95: peak,
-        peak,
-        source: 'servers' as const,
-        sampleCount: onlineServerLatencies.length,
-      };
-    }
-
-    return null;
-  }, [lastMinuteSamples, backends]);
-
   const proxyStatusRow = {
     online: { label: 'Online', className: 'text-emerald-600 dark:text-emerald-400' },
     pending: { label: 'Checking', className: 'text-amber-600 dark:text-amber-400' },
@@ -409,8 +373,8 @@ export function OverviewPanel({
         </div>
       )}
 
-      {/* 4-Column Primary KPI Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      {/* 3-Column Primary KPI Strip */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="bg-white dark:bg-[#111724] border border-slate-200 dark:border-slate-800/90 p-5">
           <div className="flex items-center justify-between text-xs text-slate-600 dark:text-slate-400">
             <span>Servers Online</span>
@@ -474,48 +438,6 @@ export function OverviewPanel({
             <span className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-400">
               {capacityPct}%
             </span>
-          </div>
-        </div>
-
-        <div className="bg-white dark:bg-[#111724] border border-slate-200 dark:border-slate-800/90 p-5">
-          <div className="flex items-center justify-between text-xs text-slate-600 dark:text-slate-400">
-            <span>Latency (Last 1m)</span>
-            <span className="font-mono tabular-nums">
-              {lastMinuteStats
-                ? `${lastMinuteStats.sampleCount} ${
-                    lastMinuteStats.source === 'proxy'
-                      ? lastMinuteStats.sampleCount === 1
-                        ? 'sample'
-                        : 'samples'
-                      : lastMinuteStats.sampleCount === 1
-                      ? 'server'
-                      : 'servers'
-                  }`
-                : 'No samples'}
-            </span>
-          </div>
-          <div className="mt-2 flex items-baseline gap-1.5 font-mono tabular-nums">
-            <span
-              className={`text-2xl font-semibold ${
-                !lastMinuteStats
-                  ? 'text-slate-900 dark:text-slate-100'
-                  : lastMinuteStats.avg > 100
-                  ? 'text-rose-600 dark:text-rose-400'
-                  : lastMinuteStats.avg > 60
-                  ? 'text-amber-600 dark:text-amber-400'
-                  : 'text-slate-900 dark:text-slate-100'
-              }`}
-            >
-              {lastMinuteStats ? lastMinuteStats.avg.toFixed(1) : '—'}
-            </span>
-            {lastMinuteStats && (
-              <span className="text-sm text-slate-500 dark:text-slate-400">ms</span>
-            )}
-          </div>
-          <div className="mt-3 text-xs text-slate-600 dark:text-slate-400 font-mono tabular-nums">
-            {lastMinuteStats
-              ? `P95 ${lastMinuteStats.p95.toFixed(1)}ms · Peak ${lastMinuteStats.peak.toFixed(1)}ms`
-              : 'Waiting for 1-minute latency window'}
           </div>
         </div>
 

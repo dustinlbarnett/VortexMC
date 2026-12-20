@@ -502,55 +502,7 @@ export default function App() {
         </div>
 
         <div className="p-4 border-t border-slate-200 dark:border-slate-800/80 text-xs text-slate-600 dark:text-slate-400 space-y-2">
-          <div className="space-y-1">
-            <div className="font-medium text-slate-800 dark:text-slate-300 truncate">
-              {state?.proxyConfigured
-                ? state.config.name
-                : state
-                ? 'No Velocity Proxy'
-                : 'Velocity Proxy'}
-            </div>
-            <div className="font-mono tabular-nums text-slate-500 truncate">
-              {!state
-                ? 'Connecting...'
-                : state.proxyConfigured
-                ? `${state.config.host}:${state.config.port}`
-                : state.backends.length > 0
-                ? `${state.backends.length} Minecraft server${state.backends.length === 1 ? '' : 's'}`
-                : 'Add a server to begin'}
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <span
-              className={`w-2 h-2 shrink-0 ${
-                wsState === 'connected'
-                  ? 'bg-emerald-500'
-                  : wsState === 'connecting'
-                  ? 'bg-amber-500'
-                  : 'bg-rose-500'
-              }`}
-            />
-            <span>
-              {wsState === 'connected'
-                ? 'WebSocket Connected'
-                : wsState === 'connecting'
-                ? 'WebSocket Connecting'
-                : 'Reconnecting Stream'}
-            </span>
-          </div>
-          {state?.proxyConfigured && (
-            <div className="flex items-center gap-2">
-              <span
-                className={`w-2 h-2 shrink-0 ${
-                  state.bridge.connected ? 'bg-emerald-500' : 'bg-slate-400 dark:bg-slate-600'
-                }`}
-              />
-              <span>
-                {state.bridge.connected ? 'Bridge Plugin Online' : 'Bridge Plugin Offline'}
-              </span>
-            </div>
-          )}
-          <div className="pt-2 border-t border-slate-200/80 dark:border-slate-800/70 flex items-center justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
             <span className="truncate font-mono text-slate-700 dark:text-slate-300">
               {authUsername || 'admin'}
             </span>
@@ -684,7 +636,11 @@ export default function App() {
                   proxyStatus={state.status}
                   proxyMetrics={state.metrics}
                   proxyUptimeSeconds={state.uptimeSeconds}
+                  proxyLastProbeAt={state.lastProbeAt}
                   proxyLastProbeError={state.lastProbeError}
+                  proxyLatencyHistory={state.latencyHistory}
+                  sqliteEnabled={state.telemetryStorage?.sqliteEnabled ?? true}
+                  onFetchLatencyHistory={fetchLatencyHistory}
                   bridge={state.bridge}
                   backends={state.backends}
                   nodeBridgeUrl={state.nodeBridgeUrl}

@@ -9,6 +9,7 @@ interface LatencyChartProps {
   emptyLabel?: string;
   rangeMinutes?: number;
   headerControls?: ReactNode;
+  embedded?: boolean;
 }
 
 export function LatencyChart({
@@ -19,6 +20,7 @@ export function LatencyChart({
   emptyLabel = 'No latency samples recorded in the selected window',
   rangeMinutes = 1,
   headerControls,
+  embedded = false,
 }: LatencyChartProps) {
   const [showP95, setShowP95] = useState(true);
   const [showP99, setShowP99] = useState(true);
@@ -90,7 +92,13 @@ export function LatencyChart({
   };
 
   return (
-    <div className="bg-white dark:bg-[#111724] border border-slate-200 dark:border-slate-800/90 p-5 h-full flex flex-col">
+    <div
+      className={
+        embedded
+          ? 'p-5 h-full flex flex-col'
+          : 'bg-white dark:bg-[#111724] border border-slate-200 dark:border-slate-800/90 p-5 h-full flex flex-col'
+      }
+    >
       <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
         <div className="min-w-0">
           <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">{title}</h2>

@@ -22,6 +22,8 @@ import {
 } from 'lucide-react';
 import type {
   BridgeStatus,
+  LatencyHistoryQueryResponse,
+  LatencyPoint,
   ProxyConfig,
   ProxyMetrics,
   ProxyStatus,
@@ -29,6 +31,7 @@ import type {
   VelocityTomlState,
 } from '../types/velocity';
 import { VelocityTomlPanel } from './VelocityTomlPanel';
+import { ServerLatencyTile } from './ServerLatencyTile';
 
 export type VelocityDetailTab = 'bridge' | 'toml';
 
@@ -40,7 +43,14 @@ interface VelocityServerDetailPanelProps {
   status: ProxyStatus;
   metrics: ProxyMetrics;
   uptimeSeconds: number;
+  lastProbeAt: number | null;
   lastProbeError: string | null;
+  latencyHistory: LatencyPoint[];
+  sqliteEnabled: boolean;
+  onFetchLatencyHistory: (
+    serverId: string,
+    rangeMinutes: number
+  ) => Promise<LatencyHistoryQueryResponse>;
   bridge: BridgeStatus;
   onUpdateConfig: (patch: Partial<ProxyConfig>) => Promise<unknown>;
   onRemoveProxy: () => Promise<unknown>;
@@ -80,7 +90,11 @@ export function VelocityServerDetailPanel({
   status,
   metrics,
   uptimeSeconds,
+  lastProbeAt,
   lastProbeError,
+  latencyHistory,
+  sqliteEnabled,
+  onFetchLatencyHistory,
   bridge,
   onUpdateConfig,
   onRemoveProxy,
@@ -541,6 +555,18 @@ export function VelocityServerDetailPanel({
               {feedback.text}
             </div>
           )}
+
+          <ServerLatencyTile
+            serverId="__proxy__"
+            serverLabel={config.name}
+            liveLatencyHistory={latencyHistory}
+            lastProbeAt={lastProbeAt}
+            currentLatencyMs={metrics.avgLatencyMs}
+            isOffline={status === 'unreachable'}
+            isPaused={status === 'paused'}
+            sqliteEnabled={sqliteEnabled}
+            onFetchLatencyHistory={onFetchLatencyHistory}
+          />
 
           {/* Velocity Proxy Endpoint Configuration */}
           <form

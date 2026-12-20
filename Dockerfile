@@ -26,6 +26,7 @@ RUN APP_VER="$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p'
 
 FROM node:22-bookworm-slim AS builder
 WORKDIR /app
+ENV npm_config_update_notifier=false
 
 COPY package*.json ./
 RUN npm install --no-audit --no-fund
@@ -41,7 +42,8 @@ LABEL org.opencontainers.image.title="VortexMC" \
       org.opencontainers.image.source="https://github.com/dustinlbarnett/VortexMC"
 
 ENV NODE_ENV=production \
-    PORT=3000
+    PORT=3000 \
+    npm_config_update_notifier=false
 
 COPY package*.json ./
 RUN npm install --omit=dev --no-audit --no-fund && \

@@ -18,11 +18,13 @@ import {
 } from 'lucide-react';
 import type {
   BackendServer,
+  LatencyHistoryQueryResponse,
   ServerConfigFilesResponse,
   ServerConfigSaveResult,
   ServerConfigState,
 } from '../types/velocity';
 import { ServerConfigPanel } from './ServerConfigPanel';
+import { ServerLatencyTile } from './ServerLatencyTile';
 
 export type MinecraftDetailTab = 'bridge' | 'config';
 
@@ -34,6 +36,11 @@ interface MinecraftServerDetailPanelProps {
   nodeBridgeUrl: string;
   hasPrebuiltNodeJar: boolean;
   latestNodeBridgeVersion: string;
+  sqliteEnabled: boolean;
+  onFetchLatencyHistory: (
+    serverId: string,
+    rangeMinutes: number
+  ) => Promise<LatencyHistoryQueryResponse>;
   onPingNode: (id: string) => Promise<unknown>;
   onRemoveNode: (id: string) => Promise<unknown>;
   onRevealNodeToken: (id: string) => Promise<{
@@ -68,6 +75,8 @@ export function MinecraftServerDetailPanel({
   nodeBridgeUrl,
   hasPrebuiltNodeJar,
   latestNodeBridgeVersion,
+  sqliteEnabled,
+  onFetchLatencyHistory,
   onPingNode,
   onRemoveNode,
   onRevealNodeToken,
@@ -395,6 +404,16 @@ export function MinecraftServerDetailPanel({
               </div>
             </div>
           </div>
+
+          <ServerLatencyTile
+            serverId={node.id}
+            serverLabel={node.name}
+            lastProbeAt={node.lastCheckedAt || null}
+            currentLatencyMs={node.latencyMs}
+            isOffline={node.status === 'offline'}
+            sqliteEnabled={sqliteEnabled}
+            onFetchLatencyHistory={onFetchLatencyHistory}
+          />
 
           {/* Node Bridge Pairing & Token Panel */}
           <div className="bg-white dark:bg-[#111724] border border-slate-200 dark:border-slate-800/90 p-6 space-y-5">
