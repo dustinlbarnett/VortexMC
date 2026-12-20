@@ -498,7 +498,7 @@ export function OverviewPanel({
                   </button>
                 </td>
                 <td className="py-3.5 px-3">
-                  <span className="text-xs font-medium text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
+                  <span className="text-xs font-medium text-slate-600 dark:text-slate-300 whitespace-nowrap">
                     Velocity Proxy
                   </span>
                 </td>

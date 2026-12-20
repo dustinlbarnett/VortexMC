@@ -181,12 +181,9 @@ export function HangarPluginsPanel({
   subtitle,
   targetNoun,
   bridgeLabel,
-  storagePathLabel,
   shutdownActionLabel,
   serverSelectorSlot,
   topWarningSlot,
-  onOpenBridgeSetup,
-  bridgeSetupLabel,
   installedPlugins,
   pendingPluginRemovals,
   proxyName,
@@ -203,7 +200,6 @@ export function HangarPluginsPanel({
   const isPaper = platform === 'PAPER';
   const resolvedTargetNoun = targetNoun || (isPaper ? proxyName : 'Velocity');
   const resolvedBridgeLabel = bridgeLabel || (isPaper ? 'vortexmc-server' : 'vortexmc-proxy');
-  const resolvedStorageLabel = storagePathLabel || '/data/plugins';
   const resolvedShutdownRpcLabel = shutdownActionLabel || (isPaper ? 'server.shutdown' : 'proxy.shutdown');
   const platformDisplay = isPaper ? 'Paper / Spigot / Purpur / Folia' : 'Velocity';
   const platformShort = isPaper ? 'Minecraft server' : 'Velocity';
@@ -690,30 +686,6 @@ export function HangarPluginsPanel({
                 Restart {resolvedTargetNoun}
               </button>
             </div>
-          </div>
-
-          <div className="px-4 py-2.5 bg-white dark:bg-[#111724] border border-slate-200 dark:border-slate-800/90 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600 dark:text-slate-400">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <span
-                className={`w-2 h-2 shrink-0 ${
-                  bridgeConnected ? 'bg-emerald-500' : 'bg-amber-500'
-                }`}
-              />
-              <span>
-                {bridgeConnected
-                  ? `${resolvedBridgeLabel} connected — Hangar installs, toggles, updates, and uninstalls sync directly to ${resolvedTargetNoun}'s plugins directory. Restart ${resolvedTargetNoun} to load or unload JAR changes.`
-                  : `${resolvedBridgeLabel} not connected — plugins are staged locally in ${resolvedStorageLabel}. Open ${resolvedTargetNoun} in Servers to pair the companion plugin and push JARs directly.`}
-              </span>
-            </div>
-            {!bridgeConnected && onOpenBridgeSetup && (
-              <button
-                type="button"
-                onClick={onOpenBridgeSetup}
-                className="px-2.5 py-1 text-xs font-medium bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                {bridgeSetupLabel || 'Configure Bridge'}
-              </button>
-            )}
           </div>
 
           <div className="bg-white dark:bg-[#111724] border border-slate-200 dark:border-slate-800/90 overflow-hidden shadow-xs dark:shadow-none">
