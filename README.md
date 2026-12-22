@@ -1,5 +1,7 @@
 # VortexMC
 
+Changed name to CraftMatrix. 
+
 > **Disclaimer:** This app is vibe coded and provided as-is. Review the code and test in a non-production environment before using it on production servers.
 
 Self-hosted control plane for managing **Velocity** proxies and **Paper/Spigot/Purpur/Folia** backend Minecraft servers, with live telemetry, console access, plugin deployment, config editing, and SMTP alerting.
